@@ -2,7 +2,7 @@ import {initialize} from '../../../../lib/bootstrap'
 import {NextRequest,NextResponse} from 'next/server'
 import {revalidatePath} from 'next/cache'
 import {z} from 'zod'
-import {db,rows,one,sql,json} from '../../../../lib/db'
+import {db,isMySQL,rows,one,sql,json} from '../../../../lib/db'
 import {change,mutation,save,requireOK} from '../../../../lib/store'
 import {actor,csrf,login,logout,ip,sign,limit,secure,setupStatus,initialAdmin,editAccount} from '../../../../lib/auth'
 import {kind,schemas} from '../../../../lib/model'
@@ -48,6 +48,12 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
  }
  const user=await actor(r),admin=user.role==='ADMIN'
  if(!post){
+  if(action==='overview'&&isMySQL())return ok({user,counts:await rows(sql`
+   select kind,count(*) as total,
+    sum(case when json_unquote(json_extract(data,'$.status'))='DRAFT' then 1 else 0 end) as drafts,
+    sum(case when json_unquote(json_extract(data,'$.read'))='false' then 1 else 0 end) as unread,
+    sum(cast(json_unquote(json_extract(data,'$.size')) as unsigned)) as bytes
+   from records group by kind`)})
   if(action==='overview')return ok({user,counts:await rows(sql`select kind,count(*)::int as total,count(*) filter(where data->>'status'='DRAFT')::int as drafts,count(*) filter(where data->>'read'='false')::int as unread,sum((data->>'size')::bigint) as bytes from records group by kind`)})
   if(action==='preview'){
    const slug=q.get('slug')||'',exp=String(Date.now()+900000)
@@ -56,10 +62,18 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
   if(action==='list'){
    const k=kind.parse(q.get('kind'));requireOK(admin||k!=='inquiries',403)
    const page=z.coerce.number().int().min(1).max(100000).parse(q.get('page')||1),filter=q.get('filter')||'',parent=q.get('parent')||''
+   if(isMySQL())return ok(await rows(sql`select r.*,count(*) over() as total,
+    (select count(*) from media_usage where asset_id=r.id) as uses from records r
+    where kind=${k} and lower(json_unquote(json_extract(data,'$.title'))) like lower(${'%'+(q.get('q')||'').slice(0,100)+'%'})
+    and (${parent}='' or json_unquote(json_extract(data,'$.page'))=${parent})
+    and (${filter}='' or json_unquote(json_extract(data,'$.status'))=${filter}
+     or (${filter}='archived' and json_unquote(json_extract(data,'$.archived'))='true')
+     or (${filter}='unread' and json_unquote(json_extract(data,'$.read'))='false'))
+    order by cast(json_unquote(json_extract(data,'$.order')) as signed),id limit 50 offset ${sql.raw(String((page-1)*50))}`))
    return ok(await rows(sql`select *,count(*) over()::int as total,(select count(*) from media_usage where asset_id=r.id)::int as uses from records r where kind=${k} and data->>'title' ilike ${'%'+(q.get('q')||'').slice(0,100)+'%'} and (${parent}='' or data->>'page'=${parent}) and (${filter}='' or data->>'status'=${filter} or (${filter}='archived' and data->>'archived'='true') or (${filter}='unread' and data->>'read'='false')) order by (data->>'order')::int,id limit 50 offset ${(page-1)*50}`))
   }
   requireOK(admin,403)
-  if(action==='history')return ok(await rows(sql`select h.*,(select data from records r where r.id=h.entity_id) as current_data from content_revisions h where (${q.get('id')||''}='' or entity_id::text=${q.get('id')||''}) order by created_at desc limit 100`))
+  if(action==='history')return ok(await rows(sql`select h.*,(select data from records r where r.id=h.entity_id) as current_data from content_revisions h where (${q.get('id')||''}='' or ${isMySQL()?sql`entity_id`:sql`entity_id::text`}=${q.get('id')||''}) order by created_at desc limit 100`))
   if(action==='audit')return ok(await rows(sql`select * from audit_logs order by created_at desc limit 150`))
   if(action==='export')return ok({format:1,records:await rows(sql`select * from records`),revisions:await rows(sql`select * from content_revisions`)})
   return missing()
@@ -85,11 +99,11 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
     if(m.kind==='site_settings'){const old=await one(sql`select id from records where kind='site_settings'`,t);if(old)m.id=old.id}
     await change(t,user,m,true)
    }
-   for(const v of b.revisions)await t.execute(sql`insert into content_revisions values(${v.id},${v.entity_id},${v.kind},${json(schemas[v.kind].parse(v.data))},${v.version},${v.created_at}) on conflict do nothing`)
+   for(const v of b.revisions)await t.execute(sql`insert into content_revisions values(${v.id},${v.entity_id},${v.kind},${json(schemas[v.kind].parse(v.data))},${v.version},${isMySQL()?new Date(v.created_at):v.created_at}) ${isMySQL()?sql`on duplicate key update id=id`:sql`on conflict do nothing`}`)
   });result={imported:b.records.length}
  }else if(action==='cleanup'){
   requireOK(admin,403)
-  const unused=await rows(sql`select id,version from records where kind='media' and data->>'archived'='true' and not exists(select 1 from media_usage where asset_id=records.id)`)
+  const unused=await rows(sql`select id,version from records where kind='media' and ${isMySQL()?sql`json_unquote(json_extract(data,'$.archived'))`:sql`data->>'archived'`}='true' and not exists(select 1 from media_usage where asset_id=records.id)`)
   await db.transaction(async t=>{for(const m of unused)await change(t,user,{...m,kind:'media',remove:true})})
   result={removed:unused.length}
  }else return missing()
@@ -98,7 +112,7 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
 const missing=()=>new Response(null,{status:404})
 export async function GET(r:NextRequest,c:{params:Promise<{action:string}>}){
  try{return await run(r,c)}catch(e:any){
- const code=e.status||(['23503','23505'].includes(e.cause?.code)?409:e instanceof z.ZodError?422:400)
+ const code=e.status||(['23503','23505','ER_DUP_ENTRY','ER_ROW_IS_REFERENCED_2','ER_NO_REFERENCED_ROW_2','ER_LOCK_DEADLOCK'].includes(e.cause?.code||e.code)?409:e instanceof z.ZodError?422:400)
  return NextResponse.json({error:e instanceof z.ZodError?e.issues.slice(0,3).map(x=>x.path.join('.')+' '+x.message).join(', '):({401:'Sign in again or check credentials',403:'Permission denied',409:'Conflict or dependency. Reload before retrying.',429:'Rate limit reached'} as any)[code]||'Request failed'},{status:code,headers:{'Cache-Control':'no-store'}})
  }}
 export const POST=GET

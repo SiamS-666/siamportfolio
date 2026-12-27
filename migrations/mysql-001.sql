@@ -1,0 +1,56 @@
+CREATE TABLE IF NOT EXISTS users (
+ id CHAR(36) PRIMARY KEY, email VARCHAR(254) NOT NULL UNIQUE,
+ password VARCHAR(255) NOT NULL, role ENUM('ADMIN','EDITOR') NOT NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, last_login_at TIMESTAMP NULL,
+ display_name VARCHAR(80), password_changed_at TIMESTAMP NULL
+);
+CREATE TABLE IF NOT EXISTS admin_setup (
+ singleton TINYINT PRIMARY KEY CHECK(singleton=1), completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS sessions (
+ token CHAR(64) PRIMARY KEY, uid CHAR(36) NOT NULL, expires TIMESTAMP NOT NULL,
+ INDEX sessions_by_owner(uid,expires), FOREIGN KEY(uid) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS limits (
+ bucket CHAR(64) PRIMARY KEY,n INT NOT NULL,expires TIMESTAMP NOT NULL
+);
+CREATE TABLE IF NOT EXISTS records (
+ id CHAR(36) PRIMARY KEY, kind VARCHAR(32) NOT NULL, data JSON NOT NULL,
+ version INT NOT NULL DEFAULT 1, updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ slug VARCHAR(200) GENERATED ALWAYS AS (CASE WHEN kind IN ('pages','projects') THEN JSON_UNQUOTE(JSON_EXTRACT(data,'$.slug')) END) STORED,
+ singleton TINYINT GENERATED ALWAYS AS (CASE WHEN kind='site_settings' THEN 1 END) STORED,
+ UNIQUE(slug), UNIQUE(singleton), INDEX by_kind(kind,updated)
+);
+CREATE TABLE IF NOT EXISTS page_sections (
+ id CHAR(36) PRIMARY KEY, page_id CHAR(36) NOT NULL, sort_order INT NOT NULL,
+ INDEX by_page(page_id,sort_order),
+ FOREIGN KEY(id) REFERENCES records(id) ON DELETE CASCADE,
+ FOREIGN KEY(page_id) REFERENCES records(id) ON DELETE RESTRICT
+);
+CREATE TABLE IF NOT EXISTS project_categories (
+ project_id CHAR(36), category_id CHAR(36), PRIMARY KEY(project_id,category_id),
+ FOREIGN KEY(project_id) REFERENCES records(id) ON DELETE CASCADE,
+ FOREIGN KEY(category_id) REFERENCES records(id) ON DELETE RESTRICT
+);
+CREATE TABLE IF NOT EXISTS media_usage (
+ owner_id CHAR(36), asset_id CHAR(36), PRIMARY KEY(owner_id,asset_id),
+ FOREIGN KEY(owner_id) REFERENCES records(id) ON DELETE CASCADE,
+ FOREIGN KEY(asset_id) REFERENCES records(id) ON DELETE RESTRICT
+);
+CREATE TABLE IF NOT EXISTS redirects (
+ slug VARCHAR(200) PRIMARY KEY, target CHAR(36) NOT NULL,
+ FOREIGN KEY(target) REFERENCES records(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS content_revisions (
+ id CHAR(36) PRIMARY KEY, entity_id CHAR(36) NOT NULL, kind VARCHAR(32) NOT NULL,
+ data JSON NOT NULL, version INT NOT NULL, created_at TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3),
+ INDEX by_entity(entity_id,created_at)
+);
+CREATE TABLE IF NOT EXISTS audit_logs (
+ id CHAR(36) PRIMARY KEY, actor VARCHAR(254), action VARCHAR(32), entity VARCHAR(32),
+ entity_id CHAR(36), created_at TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3), ip VARCHAR(255)
+);
+CREATE TABLE IF NOT EXISTS studio_files (file_key VARCHAR(100) PRIMARY KEY, body LONGBLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS studio_state (
+ id TINYINT PRIMARY KEY, preview_key CHAR(64) NOT NULL, installed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

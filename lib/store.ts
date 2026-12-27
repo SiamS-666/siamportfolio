@@ -1,4 +1,4 @@
-import {db,one,rows,sql,json,type Tx} from './db'
+import {db,isMySQL,one,rows,sql,json,type Tx} from './db'
 import {allowed,schemas,kind,type Kind} from './model'
 import {randomUUID} from 'node:crypto'
 import {z} from 'zod'
@@ -26,27 +26,29 @@ export async function change(t:Tx,a:Actor,input:unknown,internal=false){
   requireOK(p&&(!old||d.page===old.data.page))
   requireOK(a.role==='ADMIN'||p.data.status==='DRAFT',403)
  }
- if(old)await t.execute(sql`insert into content_revisions(entity_id,kind,data,version) values(${id},${k},${json(old.data)},${old.version})`)
+ if(old)await t.execute(sql`insert into content_revisions(id,entity_id,kind,data,version) values(${randomUUID()},${id},${k},${json(old.data)},${old.version})`)
  if(m.remove)await t.execute(sql`delete from records where id=${id}`)
  else{
   if(old)await t.execute(sql`update records set data=${json(d)},version=version+1,updated=now() where id=${id}`)
   else await t.execute(sql`insert into records(id,kind,data) values(${id},${k},${json(d)})`)
-  if(k==='sections')await t.execute(sql`insert into page_sections values(${id},${d.page},${d.order}) on conflict(id) do update set sort_order=excluded.sort_order`)
+  if(k==='sections')await t.execute(sql`insert into page_sections values(${id},${d.page},${d.order}) ${isMySQL()?sql`on duplicate key update sort_order=${d.order}`:sql`on conflict(id) do update set sort_order=excluded.sort_order`}`)
   if(k==='projects'){
    await t.execute(sql`delete from project_categories where project_id=${id}`)
    for(const c of d.categories){requireOK(await one(sql`select id from records where id=${c} and kind='categories'`,t));await t.execute(sql`insert into project_categories values(${id},${c})`)}
   }
   if(['pages','projects'].includes(k)){
    await t.execute(sql`delete from redirects where slug=${d.slug}`)
-   if(old&&old.data.slug!==d.slug)await t.execute(sql`insert into redirects values(${old.data.slug},${id}) on conflict(slug) do update set target=excluded.target`)
+   if(old&&old.data.slug!==d.slug)await t.execute(sql`insert into redirects values(${old.data.slug},${id}) ${isMySQL()?sql`on duplicate key update target=${id}`:sql`on conflict(slug) do update set target=excluded.target`}`)
   }
   if(k!=='media'){
    await t.execute(sql`delete from media_usage where owner_id=${id}`)
-   await t.execute(sql`insert into media_usage select ${id}::uuid,id from records where kind='media' and strpos(${JSON.stringify(d)},id::text)>0`)
+   await t.execute(isMySQL()
+    ?sql`insert into media_usage select ${id},id from records where kind='media' and locate(id,${JSON.stringify(d)})>0`
+    :sql`insert into media_usage select ${id}::uuid,id from records where kind='media' and strpos(${JSON.stringify(d)},id::text)>0`)
   }
  }
  const action=m.remove?'DELETE':m.restore?'RESTORE':d.status==='PUBLISHED'&&old?.data.status!=='PUBLISHED'?'PUBLISH':old?'UPDATE':'CREATE'
- await t.execute(sql`insert into audit_logs(actor,action,entity,entity_id,ip) values(${a.email},${action},${k},${id},${a.ip})`)
+ await t.execute(sql`insert into audit_logs(id,actor,action,entity,entity_id,ip) values(${randomUUID()},${a.email},${action},${k},${id},${a.ip})`)
  if(m.copyFrom){
   requireOK(!old&&k==='pages'&&!m.remove&&d.status==='DRAFT')
   for(const row of await rows(sql`select data from records r join page_sections s on s.id=r.id where page_id=${m.copyFrom} order by sort_order`,t))

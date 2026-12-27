@@ -1,4 +1,4 @@
-import {db,one,sql,type Tx} from './db'
+import {db,isMySQL,one,sql,type Tx} from './db'
 import sharp from 'sharp'
 import {S3Client,PutObjectCommand,GetObjectCommand,DeleteObjectCommand} from '@aws-sdk/client-s3'
 import {mkdir,writeFile,readFile,unlink} from 'node:fs/promises'
@@ -14,20 +14,20 @@ export async function upload(bytes:Buffer,original=false,tx:Tx=db){
  const {width,height}=await sharp(body).metadata(),key=randomUUID()+'.webp'
  if(s3)await s3.send(new PutObjectCommand({Bucket,Key:key,Body:body,ContentType:'image/webp'}))
  else if(process.env.DATABASE_URL||process.env.MEDIA_STORE==='database'){
-  await tx.execute(sql`insert into studio_files(key,body) values(${key},decode(${body.toString('base64')},'base64'))`)
+  await tx.execute(isMySQL()?sql`insert into studio_files(file_key,body) values(${key},${body})`:sql`insert into studio_files(key,body) values(${key},decode(${body.toString('base64')},'base64'))`)
  }else{await mkdir('storage',{recursive:true});await writeFile('storage/'+key,body)}
  return {key,width,height,size:body.length,mime:'image/webp',createdAt:new Date().toISOString()}
 }
 export async function readAsset(key:string){
  if(s3)return (await s3.send(new GetObjectCommand({Bucket,Key:key}))).Body!.transformToByteArray()
  if(process.env.DATABASE_URL||process.env.MEDIA_STORE==='database'){
-  const stored=await one(sql`select body from studio_files where key=${key}`)
+  const stored=await one(sql`select body from studio_files where ${isMySQL()?sql`file_key`:sql`key`}=${key}`)
   if(stored)return new Uint8Array(stored.body)
  }
  return readFile('storage/'+key)
 }
 export async function discard(key:string){
  if(s3)await s3.send(new DeleteObjectCommand({Bucket,Key:key}))
- else if(process.env.DATABASE_URL||process.env.MEDIA_STORE==='database')await db.execute(sql`delete from studio_files where key=${key}`)
+ else if(process.env.DATABASE_URL||process.env.MEDIA_STORE==='database')await db.execute(sql`delete from studio_files where ${isMySQL()?sql`file_key`:sql`key`}=${key}`)
  else await unlink('storage/'+key)
 }

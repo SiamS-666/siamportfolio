@@ -1,7 +1,7 @@
 import {previewKey} from './runtime-key'
-import {randomBytes,scrypt,timingSafeEqual,createHash,createHmac} from 'node:crypto'
+import {randomUUID,randomBytes,scrypt,timingSafeEqual,createHash,createHmac} from 'node:crypto'
 import {TOTP,Secret} from 'otpauth'
-import {sql,db,one} from './db'
+import {sql,db,one,isMySQL} from './db'
 import {requireOK} from './store'
 import {z} from 'zod'
 import type {NextRequest} from 'next/server'
@@ -42,6 +42,12 @@ export async function initialAdmin(r:NextRequest){
  const hash=await password(b.password)
  // In concurrent requests only one transaction can claim the singleton.
  await db.transaction(async tx=>{
+  if(isMySQL()){
+   await tx.execute(sql`insert into admin_setup(singleton) values(1)`)
+   requireOK(!await one(sql`select id from users where role='ADMIN' limit 1`,tx),409)
+   await tx.execute(sql`insert into users(id,email,password,role) values(${randomUUID()},${b.email},${hash},'ADMIN')`)
+   return
+  }
   const lock=await one(sql`insert into admin_setup(singleton) values(true) on conflict do nothing returning singleton`,tx)
   requireOK(lock&&!await one(sql`select id from users where role='ADMIN' limit 1`,tx),409)
   const account=await one(sql`insert into users(email,password,role) values(${b.email},${hash},'ADMIN') on conflict do nothing returning id`,tx)
@@ -53,6 +59,16 @@ export const secure=()=>origin().startsWith('https:')
 export function ip(r:NextRequest){return process.env.TRUST_PROXY==='1'?r.headers.get('x-real-ip')||'unknown':'local'}
 export function csrf(r:NextRequest){requireOK(r.headers.get('origin')===origin()&&r.headers.get('x-cms')==='1',403)}
 export async function limit(key:string,max:number){
+ if(isMySQL()){
+  const bucket=sha(key)
+  const count=await db.transaction(async tx=>{
+   await tx.execute(sql`insert into limits values(${bucket},1,now()+interval 10 minute)
+    on duplicate key update n=if(expires<now(),1,n+1),expires=if(expires<now(),now()+interval 10 minute,expires)`)
+   return (await one(sql`select n from limits where bucket=${bucket} for update`,tx)).n
+  })
+  requireOK(count<=max,429)
+  return
+ }
  const row=await one(sql`insert into limits values(${sha(key)},1,now()+interval '10 minutes') on conflict(key) do update set n=case when limits.expires<now() then 1 else limits.n+1 end,expires=case when limits.expires<now() then now()+interval '10 minutes' else limits.expires end returning n`)
  requireOK(row.n<=max,429)
 }
@@ -67,9 +83,10 @@ export async function login(r:NextRequest){
  const updated=u.password.startsWith('scrypt-v2:')?u.password:await password(b.password)
  const sid=token()
  await db.transaction(async tx=>{
- const current=await one(sql`update users set password=${updated},last_login_at=now() where id=${u.id} and password=${u.password} returning id`,tx)
- requireOK(current,401)
- await tx.execute(sql`insert into sessions values(${sha(sid)},${u.id},now()+interval '8 hours')`)
+ requireOK(await one(sql`select id from users where id=${u.id} and password=${u.password} for update`,tx),401)
+ await tx.execute(sql`update users set password=${updated},last_login_at=now() where id=${u.id}`)
+ const expiry=isMySQL()?sql`now()+interval 8 hour`:sql`now()+interval '8 hours'`
+ await tx.execute(sql`insert into sessions values(${sha(sid)},${u.id},${expiry})`)
  })
  return sid
 }
@@ -87,7 +104,7 @@ export function sign(slug:string,exp:string){
 export async function account(sid?:string){
  if(!sid)return null
  const row=await one(sql`select email,role,display_name,created_at,last_login_at,password_changed_at,
- (select count(*)::int from sessions s where s.uid=users.id and s.expires>now()) active_sessions
+ (select count(*) from sessions s where s.uid=users.id and s.expires>now()) active_sessions
  from users join sessions on uid=users.id where token=${sha(sid)} and expires>now()`)
  if(!row)return null
  return {email:String(row.email),role:String(row.role),name:String(row.display_name||''),
@@ -118,10 +135,11 @@ export async function editAccount(r:NextRequest){
   requireOK(body.next!==body.current,422)
   const hash=await password(body.next)
   await db.transaction(async tx=>{
-   const changed=await one(sql`update users set password=${hash},password_changed_at=now()
+   const changed=await one(sql`select id from users
     where id=${u.id} and password=${u.password}
-    and exists(select 1 from sessions where uid=${u.id} and token=${sid} and expires>now()) returning id`,tx)
+    and exists(select 1 from sessions where uid=${u.id} and token=${sid} and expires>now()) for update`,tx)
    requireOK(changed,401)
+   await tx.execute(sql`update users set password=${hash},password_changed_at=now() where id=${u.id}`)
    await tx.execute(sql`delete from sessions where uid=${u.id}`)
   })
   return {signedOut:true}

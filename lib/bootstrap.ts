@@ -1,7 +1,7 @@
 import {provisionDatabase} from './provision'
 import {readFileSync as read,readdirSync} from 'node:fs'
 import {randomUUID,randomBytes} from 'node:crypto'
-import {db,one,sql,json,type Tx} from './db'
+import {db,isMySQL,one,sql,json,type Tx} from './db'
 import {requireOK} from './store'
 import {password} from './auth'
 import {blank,portrait,schemas} from './model'
@@ -35,21 +35,42 @@ async function firstImport(tx:Tx){
   imported.push({id:page,kind:'pages',data:schemas.pages.parse({...data,status:'PUBLISHED'})})
   for(const b of sections)imported.push({id:randomUUID(),kind:'sections',data:schemas.sections.parse({...b,page})})
  }
+ if(isMySQL()){
+  for(let i=0;i<imported.length;i+=20){
+   const batch=imported.slice(i,i+20).map(r=>sql`(${r.id},${r.kind},${json(r.data)})`)
+   await tx.execute(sql`insert into records(id,kind,data) values ${sql.join(batch,sql`,`)}`)
+  }
+  await tx.execute(sql`insert into page_sections select id,json_unquote(json_extract(data,'$.page')),cast(json_unquote(json_extract(data,'$.order')) as signed) from records where kind='sections'`)
+  await tx.execute(sql`insert into media_usage select id,${portrait} from records where kind<>'media' and locate(${portrait},cast(data as char character set utf8mb4))>0`)
+  await tx.execute(sql`insert into audit_logs(id,actor,action,entity,entity_id,ip) select uuid(),'seed',case when json_unquote(json_extract(data,'$.status'))='PUBLISHED' then 'PUBLISH' else 'CREATE' end,kind,id,'local' from records`)
+  return
+ }
  // Batch the import to minimize round trips to remote PostgreSQL.
  await tx.execute(sql`insert into records(id,kind,data) select * from jsonb_to_recordset(${json(imported)}) as input(id uuid,kind text,data jsonb)`)
  await tx.execute(sql`insert into page_sections select id,(data->>'page')::uuid,(data->>'order')::int from records where kind='sections'`)
  await tx.execute(sql`insert into media_usage select id,${portrait}::uuid from records where kind<>'media' and strpos(data::text,${portrait}::text)>0`)
  await tx.execute(sql`insert into audit_logs(actor,action,entity,entity_id,ip) select 'seed',case when data->>'status'='PUBLISHED' then 'PUBLISH' else 'CREATE' end,kind,id,'local' from records`)
 }
+// MySQL DDL implicitly commits. Run only idempotent DDL before the seed transaction.
+async function migrateMySQL(){
+ await db.execute(sql`create table if not exists studio_migrations(version varchar(40) primary key,applied_at timestamp default current_timestamp) engine=InnoDB`)
+ if(await one(sql`select version from studio_migrations where version='mysql-001'`))return
+ const statements=read('migrations/mysql-001.sql','utf8').split(';').map(s=>s.trim()).filter(Boolean)
+ for(const ddl of statements)await db.execute(sql.raw(ddl+' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin'))
+ await db.execute(sql`insert into studio_migrations(version) values('mysql-001') on duplicate key update version='mysql-001'`)
+}
 async function prepare(){
- await provisionDatabase()
+ if(isMySQL())await migrateMySQL()
+ else await provisionDatabase()
  const key=await db.transaction(async tx=>{
-  await migrate(tx)
+  if(isMySQL()){
+   requireOK(await one(sql`select version from studio_migrations where version='mysql-001' for update`,tx))
+  }else await migrate(tx)
   const prior=await one(sql`select preview_key from studio_state where id=true`,tx)
   if(prior)return prior.preview_key
   if(!await one(sql`select 1 from records limit 1`,tx))await firstImport(tx)
   const next=randomBytes(32).toString('hex')
-  await tx.execute(sql`insert into studio_state(preview_key) values(${next})`)
+  await tx.execute(sql`insert into studio_state(id,preview_key) values(true,${next})`)
   return next
  })
  usePreviewKey(key)
@@ -61,7 +82,7 @@ export function initialize(){
   state.studioReady=undefined
   state.studioRetry=Date.now()+5000
   const code=error?.cause?.code||error?.code
-  console.error('Studio initialization failed',typeof code==='string'&&/^[A-Z0-9_]{3,35}$/.test(code)?code:'Check PostgreSQL, permissions and templates')
+  console.error('Studio initialization failed',typeof code==='string'&&/^[A-Z0-9_]{3,35}$/.test(code)?code:'Check database, permissions and templates')
   throw Error('Studio initialization failed')
  })
 }
@@ -69,5 +90,9 @@ export async function seedEditor(){
  const email=process.env.EDITOR_EMAIL?.toLowerCase(),p=process.env.EDITOR_PASSWORD
  if(!email||await one(sql`select id from users where email=${email}`))return
  requireOK(p&&p.length>=15&&p.length<=200)
+ if(isMySQL()){
+  await db.execute(sql`insert into users(id,email,password,role) values(${randomUUID()},${email},${await password(p)},'EDITOR')`)
+  return
+ }
  await db.execute(sql`insert into users(email,password,role) values(${email},${await password(p)},'EDITOR') on conflict(email) do nothing`)
 }

@@ -61,7 +61,8 @@ export async function serve(req:Request,slug:string){
  const tpl=d.template?template(d.template,d):null
  const $=tpl?.$||load('<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main><h1></h1><div id="cms-slot"></div></main></body></html>')
  if(!tpl)$('h1').text(d.title)
- const projects=(await rows(sql`select data from records where kind='projects' order by (data->>'featured') desc,(data->>'order')::int`)).map(r=>r.data).filter(publicRecord)
+ const projects=(await rows(sql`select data from records where kind='projects'`)).map(r=>r.data).filter(publicRecord)
+  .sort((a,b)=>Number(b.featured)-Number(a.featured)||a.order-b.order)
  if(rec.kind==='projects')$('#cms-slot').before('<article class="cms">'+[d.summary,d.challenge,d.solution,d.outcome,d.tags.join(' · ')].map(x=>'<p>'+esc(x)+'</p>').join('')+d.gallery.map((id:string)=>'<img src="/media/'+id+'">').join('')+(d.live?a({label:'Live site',url:d.live}):'')+(d.repo?a({label:'Repository',url:d.repo}):'')+'</article>')
  const seen=new Set()
  for(const b of blocks){
