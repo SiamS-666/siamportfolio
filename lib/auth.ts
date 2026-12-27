@@ -1,3 +1,4 @@
+import {previewKey} from './runtime-key'
 import {randomBytes,scrypt,timingSafeEqual,createHash,createHmac} from 'node:crypto'
 import {TOTP,Secret} from 'otpauth'
 import {sql,db,one} from './db'
@@ -21,17 +22,22 @@ async function verifyPassword(p:string,stored?:string){
  return /^[0-9a-f]{128}$/.test(hash)&&timingSafeEqual(result,Buffer.from(hash,'hex'))&&!!stored&&(legacy||fields[0]==='scrypt-v2')
 }
 const email=z.string().trim().toLowerCase().max(254).pipe(z.email())
-const configured=()=>/^[a-f0-9]{64}$/.test(process.env.SETUP_KEY_HASH||'')
+const setupDigest=()=>{
+ const hash=process.env.SETUP_KEY_HASH
+ if(hash)return /^[a-f0-9]{64}$/.test(hash)?hash:null
+ const key=process.env.SETUP_KEY?.trim()
+ return key&&key.length>=32&&key.length<=200?sha(key):null
+}
 export async function setupStatus(){
  const closed=await one(sql`select exists(select 1 from admin_setup) or exists(select 1 from users where role='ADMIN') as done`)
- return {mode:closed.done?'login':configured()?'setup':'locked',mfa:!!(process.env.ADMIN_TOTP||process.env.EDITOR_TOTP)}
+ return {mode:closed.done?'login':setupDigest()?'setup':'locked',mfa:!!(process.env.ADMIN_TOTP||process.env.EDITOR_TOTP)}
 }
 export async function initialAdmin(r:NextRequest){
  await limit('setup:'+ip(r),8)
  const b=z.strictObject({email,password:z.string().min(15).max(200).refine(s=>s.trim().length>=15),
   key:z.string().trim().min(1).max(200)}).parse(await r.json())
  requireOK((await setupStatus()).mode==='setup',409)
- const expected=process.env.SETUP_KEY_HASH
+ const expected=setupDigest()
  requireOK(expected&&timingSafeEqual(Buffer.from(sha(b.key)),Buffer.from(expected)),403)
  const hash=await password(b.password)
  // In concurrent requests only one transaction can claim the singleton.
@@ -73,7 +79,7 @@ export async function actor(r:NextRequest){
 }
 export async function logout(r:NextRequest){await db.execute(sql`delete from sessions where token=${sha(r.cookies.get('session')?.value||'')}`)}
 export function sign(slug:string,exp:string){
- const key=process.env.PREVIEW_SECRET;requireOK(key&&key.length>=32,503)
+ const key=previewKey();requireOK(key&&key.length>=32,503)
  return createHmac('sha256',key).update(JSON.stringify([slug,exp])).digest('hex')
 }
 

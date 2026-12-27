@@ -1,0 +1,71 @@
+import {readFileSync as read,readdirSync} from 'node:fs'
+import {randomUUID,randomBytes} from 'node:crypto'
+import {db,one,sql,json,type Tx} from './db'
+import {requireOK} from './store'
+import {password} from './auth'
+import {blank,portrait,schemas} from './model'
+import {upload} from './media'
+import {template} from './template'
+import {usePreviewKey} from './runtime-key'
+
+const versions=['001','002','003','004']
+async function migrate(tx:Tx){
+ await tx.execute(sql`select pg_advisory_xact_lock(20261227,4217)`)
+ await tx.execute(sql`create table if not exists studio_migrations(version text primary key, applied_at timestamptz not null default now())`)
+ for(const version of versions){
+  if(await one(sql`select 1 from studio_migrations where version=${version}`,tx))continue
+  const body=read('migrations/'+version+'.sql','utf8')
+  // Only trusted, versioned DDL files. Preserve nested trigger bodies.
+  await tx.execute(sql.raw('DO $studio$ BEGIN EXECUTE $ddl$'+body+'$ddl$; END $studio$;'))
+  await tx.execute(sql`insert into studio_migrations(version) values(${version})`)
+ }
+}
+async function firstImport(tx:Tx){
+ const asset=await upload(read('templates/siam-samin.webp'),true,tx)
+ const imported:{id:string,kind:string,data:unknown}[]=[
+  {id:portrait,kind:'media',data:schemas.media.parse({...asset,title:'Siam Samin',alt:'Siam Samin, SEO consultant in Bangladesh',x:.5,y:.5})},
+  {id:randomUUID(),kind:'site_settings',data:schemas.site_settings.parse({...blank('site_settings'),title:'Siam Samin'})}
+ ]
+ const files=readdirSync('templates',{recursive:true,encoding:'utf8'}).map(x=>x.replaceAll('\\','/')).filter(x=>x==='index.html'||x.endsWith('/index.html'))
+ requireOK(files.includes('index.html'))
+ for(const file of files){
+  const {data,sections}=template(file)
+  const page=randomUUID()
+  imported.push({id:page,kind:'pages',data:schemas.pages.parse({...data,status:'PUBLISHED'})})
+  for(const b of sections)imported.push({id:randomUUID(),kind:'sections',data:schemas.sections.parse({...b,page})})
+ }
+ // Batch the import to minimize round trips to remote PostgreSQL.
+ await tx.execute(sql`insert into records(id,kind,data) select * from jsonb_to_recordset(${json(imported)}) as input(id uuid,kind text,data jsonb)`)
+ await tx.execute(sql`insert into page_sections select id,(data->>'page')::uuid,(data->>'order')::int from records where kind='sections'`)
+ await tx.execute(sql`insert into media_usage select id,${portrait}::uuid from records where kind<>'media' and strpos(data::text,${portrait}::text)>0`)
+ await tx.execute(sql`insert into audit_logs(actor,action,entity,entity_id,ip) select 'seed',case when data->>'status'='PUBLISHED' then 'PUBLISH' else 'CREATE' end,kind,id,'local' from records`)
+}
+async function prepare(){
+ const key=await db.transaction(async tx=>{
+  await migrate(tx)
+  const prior=await one(sql`select preview_key from studio_state where id=true`,tx)
+  if(prior)return prior.preview_key
+  if(!await one(sql`select 1 from records limit 1`,tx))await firstImport(tx)
+  const next=randomBytes(32).toString('hex')
+  await tx.execute(sql`insert into studio_state(preview_key) values(${next})`)
+  return next
+ })
+ usePreviewKey(key)
+}
+const state=globalThis as typeof globalThis & {studioReady?:Promise<void>,studioRetry?:number}
+export function initialize(){
+ if((state.studioRetry||0)>Date.now())return Promise.reject(Error('Database unavailable'))
+ return state.studioReady??=prepare().catch(error=>{
+  state.studioReady=undefined
+  state.studioRetry=Date.now()+5000
+  const code=error?.cause?.code||error?.code
+  console.error('Studio initialization failed',typeof code==='string'&&/^[A-Z0-9_]{3,35}$/.test(code)?code:'Check PostgreSQL, permissions and templates')
+  throw Error('Studio initialization failed')
+ })
+}
+export async function seedEditor(){
+ const email=process.env.EDITOR_EMAIL?.toLowerCase(),p=process.env.EDITOR_PASSWORD
+ if(!email||await one(sql`select id from users where email=${email}`))return
+ requireOK(p&&p.length>=15&&p.length<=200)
+ await db.execute(sql`insert into users(email,password,role) values(${email},${await password(p)},'EDITOR') on conflict(email) do nothing`)
+}

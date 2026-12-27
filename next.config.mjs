@@ -1,4 +1,6 @@
-export default {serverExternalPackages:['@electric-sql/pglite','pg','sharp','cheerio','@aws-sdk/client-s3'],poweredByHeader:false,
+export default {
+ outputFileTracingIncludes:{'/*':['./templates/**/*','./migrations/*.sql']},
+ serverExternalPackages:['@electric-sql/pglite','pg','sharp','cheerio','@aws-sdk/client-s3'],poweredByHeader:false,
  async headers(){
    return ['/admin/:path*','/api/cms/:path*'].map(source=>({source,headers:[
      {key:'X-Frame-Options',value:'DENY'},

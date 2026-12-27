@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useState,useRef} from 'react'
-type Status={mode:'setup'|'login'|'locked',mfa:boolean}
+type Status={mode:'setup'|'login'|'locked'|'offline',mfa:boolean}
 const arrow=<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
 function Secret({name,title,create=false,tip}:{name:string,title:string,create?:boolean,tip?:string}){
  const [show,set]=useState(false)
@@ -62,8 +62,8 @@ export default function Access({onLogin}:{onLogin:()=>void}){
  <a className="returnHome" href="/">{arrow} Back to website</a>
  <div className="entry">
  <div className="mono"><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v4"/></svg> {create?'First-time setup':'Studio access'}</div>
- <h1>{create?'Create admin':status?.mode==='locked'?'Setup locked':status?'Welcome back':'Connecting…'}<em>.</em></h1>
- {status?.mode==='locked'?<p>Generate the private setup key on the server, then restart the app and reload this page.</p>:status&&<>
+ <h1>{create?'Create admin':status?.mode==='offline'?'Studio offline':status?.mode==='locked'?'Setup locked':status?'Welcome back':'Connecting…'}<em>.</em></h1>
+ {status?.mode==='offline'?<p>The database is unavailable. Check the hosting configuration and reload this page.</p>:status?.mode==='locked'?<p>Configure the private setup key in your hosting dashboard and restart the app.</p>:status&&<>
  <p role="status" className="introText">{create?'Use your private setup key to create the first administrator.':created?'Account created. Sign in with your new password.':'Sign in to manage your website.'}</p>
  <form key={status.mode} method="post" onSubmit={submit}>
  {create&&<Secret name="key" title="Setup key" tip="Use the one-time key from the server setup."/>}

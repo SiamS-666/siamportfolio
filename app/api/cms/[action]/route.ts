@@ -1,3 +1,4 @@
+import {initialize} from '../../../../lib/bootstrap'
 import {NextRequest,NextResponse} from 'next/server'
 import {revalidatePath} from 'next/cache'
 import {z} from 'zod'
@@ -9,6 +10,16 @@ import {upload,discard} from '../../../../lib/media'
 const ok=(v:any)=>NextResponse.json(v,{headers:{'Cache-Control':'no-store'}})
 async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
  const {action}=await ctx.params,q=r.nextUrl.searchParams,post=r.method==='POST'
+ if(!process.env.DATABASE_URL&&!process.env.LOCAL_DB){
+  if(!post&&action==='access')return ok({mode:'offline',mfa:false})
+  if(!post&&action==='overview')return NextResponse.json({error:'Studio unavailable'},{status:401,headers:{'Cache-Control':'no-store'}})
+  return NextResponse.json({error:'Studio is not configured'},{status:503})
+ }
+ try{await initialize()}catch{
+  if(!post&&action==='access')return ok({mode:'offline',mfa:false})
+  if(!post&&action==='overview')return NextResponse.json({error:'Studio unavailable'},{status:401})
+  return NextResponse.json({error:'Studio unavailable'},{status:503})
+ }
  if(!post&&action==='access')return ok(await setupStatus())
  if(post){
   csrf(r);requireOK(Number(r.headers.get('content-length')||0)<12000000,413)

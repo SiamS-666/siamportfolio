@@ -2,7 +2,11 @@
 
 Use the Next.js server to expose the portfolio. Keep server configuration, operational data and the private project handoff outside the public document root and version control. This codebase includes no provisioned accounts. The templates folder contains the website content.
 
-## Start
+## Hostinger
+
+Follow the [GitHub connection guide](START-HERE.md) for automatic setup and deployments. No manual seed command is required on Hostinger.
+
+## Local start
 
 Read [START-HERE.md](START-HERE.md) first. On a fresh installation, run **node init.mjs** in a private terminal. Keep your one-time setup key. Then run **docker compose up --build -d** and open http://localhost:3000/admin. Create the admin in the browser. The seed never creates or replaces an administrator.
 
@@ -15,13 +19,13 @@ Without Docker, use Node 24 and pnpm 11.25.0. Configure DATABASE_URL with an act
     pnpm build
     pnpm start
 
-The seed applies migrations 001, 002 and 003 and inserts content only into an empty records table. Use one migration runner. The test suite uses isolated PGlite databases. Never share a LOCAL_DB directory across processes. Use PostgreSQL for the deployed site.
+The first request and optional seed command share migrations 001–004 and import content only into an empty installation. The test suite uses isolated PGlite databases. Never share a LOCAL_DB directory across processes. Use PostgreSQL for the deployed site.
 
 Optional EDITOR_EMAIL and EDITOR_PASSWORD provision a limited editor at seed time. Remove both settings after creation. ADMIN_TOTP and EDITOR_TOTP accept separate Base32 authenticator seeds by role. Enrol each before enabling it. This model assumes one person per role. There is no public password reset or email verification.
 
 ## Project map
 
-- The seed verifies the homepage checksum and section IDs. templates/ contains the integrated 11-page version, including the homepage navigation changes from the earlier merge. No scripts from uploads are executed by the importer.
+- The importer validates the initial page and section data. templates/ contains the integrated 11-page version, including the homepage navigation changes from the earlier merge. No scripts from uploads are executed by the importer.
 - lib/template.ts parses trusted HTML and literal data arrays. The original templates and styles stay on disk. The database binds text nodes, links, accessible labels, image sources, options, repeated groups and selected JS collections to their original locations. Changing template node order requires a content migration. Keep the templates with their matching backup.
 - lib/model.ts contains the input schemas and block registry. lib/store.ts owns transactional writes, version checks, references and history. lib/auth.ts owns guards and login. lib/media.ts owns Sharp and S3. lib/render.ts returns server-rendered documents through app/[[...path]]/route.ts. Admin is React and Tailwind in app/admin. The API is app/api/cms/[action]/route.ts.
 - Original projects remain full case study pages. Projects is a separate collection for new work. Add a projects block to list published project records. Repeated items in supported original groups can be hidden, moved or duplicated. For original page chrome edit Pages → Edit → Text, links & labels. Empty global navigation retains the original menus. Custom navigation replaces menu links. Footer and social settings add links after the original footer. Use the Media library's copy ID for gallery/image fields, and copy URL for original img src fields. Replacing the file keeps its ID. Category lists take category IDs from JSON export.
@@ -65,7 +69,7 @@ All endpoints live under /api/cms/. Use the origin specified by APP_URL and X-CM
 ## Deployment approval checklist
 
 - Use a private staging host with Node and PostgreSQL or a Docker-capable VPS. PHP-only shared hosting cannot execute this app. Keep the current WordPress routes and database backed up. Compare existing slugs, redirects, canonical tags and Search Console data before any cutover.
-- Use private S3 or R2 storage with S3_BUCKET, S3_ENDPOINT, AWS_REGION, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. Otherwise persist storage/ outside the public web root. The app proxies media. No public bucket CORS is required.
+- PostgreSQL stores new uploads by default with DATABASE_URL. Optionally use private S3 or R2 storage with S3_BUCKET, S3_ENDPOINT, AWS_REGION, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. For disk-backed local installations persist storage/ outside the public web root. The app proxies media. No public bucket CORS is required.
 - Put an HTTPS reverse proxy in front of loopback port 3000. Set APP_URL to the actual HTTPS origin. Enforce body limits, replace incoming X-Real-IP at the proxy and set TRUST_PROXY=1 only when direct connections are blocked. Restrict /admin and staging access. Set security headers, test inline scripts under a report-only CSP before enforcing, and audit dependencies.
 - Verify credentials and MFA, test backup restoration, scheduled publishing, mobile nav, dialogs, transformed sections, real contact submissions, permissions, redirect mappings, full site crawl and structured data. Traditional interactive scripts expect some original DOM IDs. Removing or duplicating them can break widgets. Check each change in staging.
 - Confirm result metrics and testimonial permissions, ROI basis, consent and analytics before launch. The speed meter and search demo are illustrative. Confirm DNS A/AAAA targets, TLS renewal, www redirects, single canonical, sitemap and robots. Only with approval set INDEXABLE=true and switch DNS. APP_URL, settings domain and imported canonical/schema URLs must agree.

@@ -7,6 +7,7 @@ delete process.env.DATABASE_URL
 delete process.env.ADMIN_TOTP
 delete process.env.EDITOR_TOTP
 delete process.env.SETUP_KEY_HASH
+delete process.env.SETUP_KEY
 process.env.LOCAL_DB='memory://'
 const origin='https://studio.example.org'
 process.env.APP_URL=origin

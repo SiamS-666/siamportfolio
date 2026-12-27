@@ -5,7 +5,7 @@ import {PGlite} from '@electric-sql/pglite'
 import {Pool} from 'pg'
 export {sql}
 function connect(){
- if(process.env.DATABASE_URL)return drizzle(new Pool({connectionString:process.env.DATABASE_URL,max:8}))
+ if(process.env.DATABASE_URL)return drizzle(new Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:8000,idleTimeoutMillis:15000}))
  if(!process.env.LOCAL_DB)throw Error('DATABASE_URL required')
  return embedded(new PGlite(process.env.LOCAL_DB))
 }
