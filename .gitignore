@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.env*
+!.env.example
+storage/
+.local/
+*.log
+*.tsbuildinfo
+
+source/
+*.zip
+*.pem
+*.key
+*.dump
+*.bak
+next-env.d.ts

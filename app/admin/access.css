@@ -1,0 +1,60 @@
+@font-face{font-family:Studio;src:url(/static/services/assets/DM-Sans.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Studio;src:url(/static/services/assets/DM-Sans-Bold.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Display;src:url(/static/services/assets/Space-Grotesk-Bold.woff2) format('woff2');font-weight:700;font-display:swap}
+.access{--ink:#0c2930;--mint:#d6f77c;--accent:#007762;display:grid;grid-template-columns:46% 1fr;background:#f9fbf8;color:var(--ink);min-height:100vh;min-height:100svh;width:100%;padding:16px;font:16px/1.5 Studio,Arial,sans-serif}
+.access a{text-decoration:none;color:inherit}
+.access a:focus-visible,.access button:focus-visible,.access input:focus-visible{outline:3px solid #4bac96;outline-offset:3px}
+.access .scene{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;background:radial-gradient(ellipse at 48% 50%,#0d524c,transparent 65%),linear-gradient(145deg,#0d313b,#062328);padding:clamp(32px,4vw,74px);border-radius:28px;color:#f5fffc;position:relative;isolation:isolate;overflow:hidden}
+.scene:before{content:"";position:absolute;inset:0;z-index:-1;background-image:radial-gradient(#cffce929 1px,transparent 1px);background-size:20px 20px;mask-image:linear-gradient(10deg,transparent,#000 35%,#000 70%,transparent)}
+.access .signature{display:flex;align-items:center;font:700 22px Display,Arial;letter-spacing:-.055em}
+.signature span{display:grid;place-items:center;background:var(--mint);color:#12393a;border-radius:13px;width:42px;height:42px;padding-right:3px;font:700 21px Display,Arial;letter-spacing:-.16em;margin-right:12px}
+.signature i{color:var(--mint)}
+.access .mono{display:flex;align-items:center;gap:10px;color:var(--accent);font:700 11px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.13em}
+.scene .mono{color:#b8e7d7}
+.scene .mono i{background:var(--mint);width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 5px #cfff9020}
+.wordmark{font:700 clamp(32px,4.15vw,80px)/1.12 Display,sans-serif;letter-spacing:-.07em;margin-top:14px}
+.wordmark em{font:italic 1.06em Georgia,serif;color:var(--mint);letter-spacing:-.065em}
+.constellation{width:122%;align-self:center;position:relative;color:#a7f0dc;max-width:760px;margin-block:18px}
+.constellation svg{width:100%;max-height:52vh;display:block;position:relative}
+.halo{position:absolute;inset:0;background:radial-gradient(circle,#d2ff9330,transparent 36%)}
+.spin{animation:cycleStudio 38s linear infinite}
+@keyframes cycleStudio{to{transform:rotate(360deg)}}
+.accessPanel{display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:clamp(18px,3vw,54px) clamp(25px,5vw,100px);gap:40px}
+.accessPanel .returnHome,.baseNote{font-size:14px;color:#486460;display:flex;gap:10px;align-items:center}
+.returnHome{align-self:flex-end}
+.returnHome:hover{color:var(--accent)}
+.returnHome svg{transform:rotate(180deg);width:17px}
+.baseNote{font-size:13px}
+.baseNote span{opacity:.5}
+.access .entry{width:min(100%,414px)}
+.entry h1{font:700 clamp(36px,3.85vw,55px)/1.09 Display,Arial;letter-spacing:-.07em;margin:16px 0 10px}
+.entry h1 em{color:var(--accent);font-style:normal}
+.entry p{color:#506664;margin:0}
+.entry form{margin-top:32px}
+.entry .field{margin-top:20px}
+.entry label{margin:0 0 7px;font-size:14px;font-weight:700}
+.entry input{border:1px solid #cbd8d4;font-size:16px;width:100%;display:block;border-radius:13px;padding:13px 15px;background:white;height:53px;line-height:1.4}
+.entry input:focus{border-color:var(--accent);outline:3px solid #0b956d1f;outline-offset:0}
+.entry input::placeholder{color:#73847e}
+.entry small{display:block;font-size:13px;margin-top:7px;letter-spacing:0}
+.revealPass{position:relative}
+.revealPass input{padding-right:76px}
+.revealPass button{position:absolute;inset:5px 5px 5px auto;background:#eff6f2;border:0;color:#086955;font-size:13px;font-weight:700;width:65px}
+.revealPass button:hover{background:#dbefe8}
+.advance{margin-top:28px;width:100%;padding:8px 10px 8px 24px;display:flex;align-items:center;justify-content:space-between;border-radius:50px;background:#10353c;color:white;font-weight:700;border:0;transition:background .22s;min-height:56px}
+.advance span{display:grid;place-items:center;background:var(--mint);width:38px;height:38px;border-radius:50%;color:var(--ink);transform:rotate(-45deg);transition:transform .25s}
+.advance:is(:hover,:focus-visible){background:#006b59}
+.advance:is(:hover,:focus-visible) span{transform:rotate(0)}
+.entry .entryError{margin-top:18px;color:#922d26;background:#fff0eb;padding:11px 14px;border-radius:10px;font-size:14px}
+.access .entry .introText{padding:0;background:none;position:static;margin:0}
+@media(max-height:790px){.accessPanel{gap:20px;padding-block:18px}.entry form{margin-top:22px}.entry .field{margin-top:15px}.advance{margin-top:22px}}
+@media(max-width:790px){
+ .access{display:flex;flex-direction:column;padding:10px;gap:0}
+ .access .scene{padding:24px;border-radius:21px;min-height:105px;justify-content:center}
+ .scene .signature{font-size:20px}.signature span{width:36px;height:36px;font-size:18px}
+ .constellation{position:absolute;right:-49px;width:230px;margin:0;z-index:-1}
+ .sceneCopy{display:none}.accessPanel{flex:1;gap:30px;padding:17px clamp(12px,5vw,50px)}
+ .accessPanel .returnHome{align-self:start}.entry h1{font-size:clamp(33px,8.8vw,46px)}
+}
+@media(max-width:390px){.constellation{right:-68px;width:204px}.access .scene{padding:18px}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}.advance,.advance span{transition:none}}

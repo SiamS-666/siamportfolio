@@ -1,0 +1,93 @@
+import {NextRequest,NextResponse} from 'next/server'
+import {revalidatePath} from 'next/cache'
+import {z} from 'zod'
+import {db,rows,one,sql,json} from '../../../../lib/db'
+import {change,mutation,save,requireOK} from '../../../../lib/store'
+import {actor,csrf,login,logout,ip,sign,limit,secure,setupStatus,initialAdmin,editAccount} from '../../../../lib/auth'
+import {kind,schemas} from '../../../../lib/model'
+import {upload,discard} from '../../../../lib/media'
+const ok=(v:any)=>NextResponse.json(v,{headers:{'Cache-Control':'no-store'}})
+async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
+ const {action}=await ctx.params,q=r.nextUrl.searchParams,post=r.method==='POST'
+ if(!post&&action==='access')return ok(await setupStatus())
+ if(post){
+  csrf(r);requireOK(Number(r.headers.get('content-length')||0)<12000000,413)
+  if(['setup','login','profile'].includes(action)){
+   requireOK(r.headers.get('content-type')?.split(';')[0]==='application/json',400)
+   requireOK(Number(r.headers.get('content-length')||0)<=8192,413)
+  }
+  if(action==='profile'){
+   const result=await editAccount(r)
+   const res=ok(result)
+   if(result.signedOut)res.cookies.set('session','',{path:'/',httpOnly:true,secure:secure(),sameSite:'strict',maxAge:0})
+   return res
+  }
+  if(action==='setup'){await initialAdmin(r);return ok({success:true})}
+  if(action==='login'||action==='logout'){
+   const sid=action==='login'?await login(r):(await logout(r),'')
+   const res=ok({success:true});res.cookies.set('session',sid,{path:'/',httpOnly:true,secure:secure(),sameSite:'strict',maxAge:sid?28800:0});return res
+  }
+  if(action==='inquiry'){
+   await limit('contact:'+ip(r),8)
+   const b=z.record(z.string().max(50),z.string().max(1500)).parse(await r.json())
+   requireOK(!b.trap&&Object.keys(b).length<=25)
+   await save({role:'ADMIN',email:'visitor',ip:ip(r)},{kind:'inquiries',data:{title:b.name,email:b.email,message:z.string().trim().min(1).parse(b.message||b.goal),read:false,details:b}})
+   return ok({received:true})
+  }
+ }
+ const user=await actor(r),admin=user.role==='ADMIN'
+ if(!post){
+  if(action==='overview')return ok({user,counts:await rows(sql`select kind,count(*)::int as total,count(*) filter(where data->>'status'='DRAFT')::int as drafts,count(*) filter(where data->>'read'='false')::int as unread,sum((data->>'size')::bigint) as bytes from records group by kind`)})
+  if(action==='preview'){
+   const slug=q.get('slug')||'',exp=String(Date.now()+900000)
+   return ok({url:'/preview?'+new URLSearchParams({slug,exp,token:sign(slug,exp)})})
+  }
+  if(action==='list'){
+   const k=kind.parse(q.get('kind'));requireOK(admin||k!=='inquiries',403)
+   const page=z.coerce.number().int().min(1).max(100000).parse(q.get('page')||1),filter=q.get('filter')||'',parent=q.get('parent')||''
+   return ok(await rows(sql`select *,count(*) over()::int as total,(select count(*) from media_usage where asset_id=r.id)::int as uses from records r where kind=${k} and data->>'title' ilike ${'%'+(q.get('q')||'').slice(0,100)+'%'} and (${parent}='' or data->>'page'=${parent}) and (${filter}='' or data->>'status'=${filter} or (${filter}='archived' and data->>'archived'='true') or (${filter}='unread' and data->>'read'='false')) order by (data->>'order')::int,id limit 50 offset ${(page-1)*50}`))
+  }
+  requireOK(admin,403)
+  if(action==='history')return ok(await rows(sql`select h.*,(select data from records r where r.id=h.entity_id) as current_data from content_revisions h where (${q.get('id')||''}='' or entity_id::text=${q.get('id')||''}) order by created_at desc limit 100`))
+  if(action==='audit')return ok(await rows(sql`select * from audit_logs order by created_at desc limit 150`))
+  if(action==='export')return ok({format:1,records:await rows(sql`select * from records`),revisions:await rows(sql`select * from content_revisions`)})
+  return missing()
+ }
+ let result:any
+ if(action==='upload'){
+  await limit('upload:'+user.email,30)
+  const f=await r.formData(),file=f.get('file'),id=f.get('id')
+  requireOK(file instanceof File&&file.size<=8000000)
+  const old=id?await one(sql`select * from records where kind='media' and id=${z.uuid().parse(id)}`):null
+  requireOK(!id||old&&admin,403)
+  const info=await upload(Buffer.from(await file.arrayBuffer()))
+  try{result=await save(user,{kind:'media',id:old?.id,version:old?.version,data:{title:file.name,alt:'',x:.5,y:.5,...old?.data,...info}},true)}catch(e){await discard(info.key);throw e}
+ }else if(action==='save'){
+  const batch=z.array(mutation).min(1).max(150).parse(await r.json())
+  result=await db.transaction(async t=>{const out=[];for(const m of batch)out.push(await change(t,user,m));return out})
+ }else if(action==='import'){
+  requireOK(admin,403)
+  const b=z.object({format:z.literal(1),records:z.array(z.object({id:z.uuid(),kind,data:z.unknown()})),revisions:z.array(z.object({id:z.uuid(),kind,entity_id:z.uuid(),data:z.unknown(),version:z.number().int(),created_at:z.string()}))}).parse(await r.json())
+  await db.transaction(async t=>{
+   const order=['media','categories','site_settings','pages','projects','sections','inquiries']
+   for(const m of b.records.sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind))){
+    if(m.kind==='site_settings'){const old=await one(sql`select id from records where kind='site_settings'`,t);if(old)m.id=old.id}
+    await change(t,user,m,true)
+   }
+   for(const v of b.revisions)await t.execute(sql`insert into content_revisions values(${v.id},${v.entity_id},${v.kind},${json(schemas[v.kind].parse(v.data))},${v.version},${v.created_at}) on conflict do nothing`)
+  });result={imported:b.records.length}
+ }else if(action==='cleanup'){
+  requireOK(admin,403)
+  const unused=await rows(sql`select id,version from records where kind='media' and data->>'archived'='true' and not exists(select 1 from media_usage where asset_id=records.id)`)
+  await db.transaction(async t=>{for(const m of unused)await change(t,user,{...m,kind:'media',remove:true})})
+  result={removed:unused.length}
+ }else return missing()
+ revalidatePath('/','layout');return ok(result)
+}
+const missing=()=>new Response(null,{status:404})
+export async function GET(r:NextRequest,c:{params:Promise<{action:string}>}){
+ try{return await run(r,c)}catch(e:any){
+ const code=e.status||(['23503','23505'].includes(e.cause?.code)?409:e instanceof z.ZodError?422:400)
+ return NextResponse.json({error:e instanceof z.ZodError?e.issues.slice(0,3).map(x=>x.path.join('.')+' '+x.message).join(', '):({401:'Sign in again or check credentials',403:'Permission denied',409:'Conflict or dependency. Reload before retrying.',429:'Rate limit reached'} as any)[code]||'Request failed'},{status:code,headers:{'Cache-Control':'no-store'}})
+ }}
+export const POST=GET

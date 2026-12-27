@@ -1,0 +1,21 @@
+.member{max-width:1020px;font:16px/1.5 Studio,Arial,sans-serif;color:#0c2930;padding:clamp(18px,4vw,58px)}
+.member header{padding-block:8px 22px;border-bottom:1px solid #cfddd8;font-size:14px}
+.member h1{font:700 clamp(40px,5vw,60px)/1.08 Display,Arial,sans-serif;letter-spacing:-.065em}
+.member h1 span{color:#007763}
+.member .profileGrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px}
+.member .identity,.member .profileGrid>div+div form{background:white;border:1px solid #dce7e1;border-radius:22px;padding:clamp(20px,3vw,32px);margin-bottom:20px}
+.member .identity{background:linear-gradient(145deg,#103b3b,#0b282f);color:#fff;overflow-wrap:anywhere}
+.member .identity b{display:grid;place-items:center;font:700 32px Display,Arial;background:#d6f77c;color:#10353c;border-radius:50%;width:68px;height:68px;margin-bottom:24px}
+.member .identity small{color:#b7f1d6;font:12px monospace;letter-spacing:.1em}
+.member dl{display:grid;grid-template-columns:auto auto;gap:10px;font-size:14px;margin:26px 0;color:#d0e4db}
+.member dd{color:white;text-align:right}
+.member h2{font:700 25px Display,Arial;letter-spacing:-.04em}
+.member label{font-size:15px;font-weight:bold;margin:12px 0}
+.member input{font-weight:400;padding:11px 14px;font-size:16px}
+.member form p{color:#506964;font-size:14px;margin-bottom:18px}
+.member button{border-radius:25px;font-size:14px;font-weight:700;padding:11px 20px}
+.member .identity button{background:transparent;border-color:#7ea49b}
+.member .identity button:hover{background:#174649}
+.member .primary{background:#10353c}.member .primary:hover{background:#007763}
+.member [role=status]:not(:empty){margin-bottom:18px;border-radius:12px}
+@media(max-width:720px){.member .profileGrid{display:block}.member header{font-size:13px}}
