@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 delete process.env.DATABASE_URL
+delete process.env.AUTO_CREATE_DATABASE
 delete process.env.S3_BUCKET
 delete process.env.SETUP_KEY_HASH
 delete process.env.PREVIEW_SECRET

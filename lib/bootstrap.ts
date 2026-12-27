@@ -1,3 +1,4 @@
+import {provisionDatabase} from './provision'
 import {readFileSync as read,readdirSync} from 'node:fs'
 import {randomUUID,randomBytes} from 'node:crypto'
 import {db,one,sql,json,type Tx} from './db'
@@ -41,6 +42,7 @@ async function firstImport(tx:Tx){
  await tx.execute(sql`insert into audit_logs(actor,action,entity,entity_id,ip) select 'seed',case when data->>'status'='PUBLISHED' then 'PUBLISH' else 'CREATE' end,kind,id,'local' from records`)
 }
 async function prepare(){
+ await provisionDatabase()
  const key=await db.transaction(async tx=>{
   await migrate(tx)
   const prior=await one(sql`select preview_key from studio_state where id=true`,tx)

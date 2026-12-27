@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {randomBytes,scryptSync,createHash} from 'node:crypto'
 import {NextRequest} from 'next/server'
 delete process.env.DATABASE_URL
+delete process.env.AUTO_CREATE_DATABASE
 delete process.env.ADMIN_TOTP
 delete process.env.EDITOR_TOTP
 delete process.env.SETUP_KEY_HASH

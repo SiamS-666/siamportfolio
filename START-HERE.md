@@ -1,30 +1,57 @@
 # Siam Samin · Portfolio Studio
 
-## Hostinger with GitHub
+## Fresh Hostinger deployment from main
 
-Use a **Web app** for Next.js. Keep the existing PHP deployment and live domain unchanged until you have tested the new app.
+Use the Node.js **Web app** option for the entire website, including the dashboard. The PHP file publisher cannot run this project. The repository contains the app, all 11 starter pages, the portrait, local assets and database migrations. GitHub stores the code. PostgreSQL stores accounts, edits, submissions and uploads.
 
-1. Create a dedicated empty PostgreSQL database with a managed provider. Enable backups. Save its private TLS connection URI in a password manager. Use an account that can create and own tables. For Supabase, use a session pooler URI if your host requires IPv4.
-2. In Hostinger hPanel open **Websites → Add website → I need a new site → Web app**. Use a temporary domain. Select **Import Git repository**, authorize just **SiamS-666/siamportfolio** and select **hostinger-auto**.
-3. Use the repository root, Next.js, Node.js 24 and pnpm. Keep the framework defaults with **pnpm build** and **pnpm start**. If the temporary address is assigned after deployment, deploy once without secrets to preview the site, then add the settings below and redeploy.
-4. In the app's private environment variables enter the following values. Never put these in GitHub, chat, public client variables or screenshots.
+### 1. Connect the repository
+
+In Hostinger hPanel, choose **Websites → Add website → I need a new site → Web app → Import Git repository**. Authorize **SiamS-666/siamportfolio** and select **main**. Use siamsamin.com when available. If you start on a temporary address, use that exact origin for APP_URL until the domain change.
+
+| Setting | Value |
+| --- | --- |
+| Root | Repository root (./) |
+| Framework | Next.js |
+| Node.js | 24 |
+| Package manager | pnpm |
+| Build | pnpm build |
+| Start | pnpm start |
+
+Keep the default Next.js output settings. Do not expose the repository as public files. If the dashboard asks for a deploy before you can add variables, the first deploy shows a read-only preview. Add the variables and redeploy to activate the CMS.
+
+### 2. Connect PostgreSQL
+
+Choose one option. Both require a PostgreSQL server. A GitHub connection cannot provision a hosting account.
+
+- **Automatic database creation** — Use a direct TLS connection to a PostgreSQL server. Set the database name in the connection URI to **siam_portfolio**. Keep any TLS query parameters. Set **AUTO_CREATE_DATABASE=true**. The role must be able to connect to the maintenance database **postgres** and have temporary **CREATEDB** permission. Use a dedicated role without superuser privileges. The app creates only **siam_portfolio**. It will refuse an existing database owned by another role.
+- **Provider supplies an empty database** — Use its private TLS connection URI exactly as supplied and leave AUTO_CREATE_DATABASE unset. Use this option for providers that prohibit database creation or supply a pooled connection. Use an isolated database where the application role can create tables. The app sets up all tables and starter content automatically.
+
+### 3. Enter private environment variables in hPanel
 
 | Variable | Value |
 | --- | --- |
-| APP_URL | Exact https address of the temporary website without a trailing slash or /admin |
-| DATABASE_URL | Private PostgreSQL URI including the database name and TLS settings |
+| APP_URL | https://siamsamin.com or the exact temporary HTTPS origin without a trailing slash |
+| DATABASE_URL | Private PostgreSQL URI from step 2 |
 | SETUP_KEY | A new 48-character random alphanumeric string from a password manager |
+| AUTO_CREATE_DATABASE | true only for the first option in step 2 |
 
-5. Deploy and open **/admin** on the temporary domain. The first request creates the tables and imports the portfolio. Enter the key, email and a separate unique password of 15–200 characters. Create your account and sign in. Check **My profile** and sign out.
-6. Remove only SETUP_KEY from hPanel and redeploy. Confirm that your login, 11 pages and portrait remain. If you lost the key before signup, replace it and redeploy. Replacing the key cannot reopen signup for an existing owner.
+Keep these out of GitHub, client-side variables, screenshots and chat. Enable database backups.
+
+### 4. Finish first sign-in
+
+1. Deploy and open **/admin**. The first request runs setup. Enter the private key, your email and a separate unique password of 15–200 characters. Sign in and check **My profile**.
+2. Remove SETUP_KEY and AUTO_CREATE_DATABASE from hPanel. Keep APP_URL and DATABASE_URL. Revoke temporary CREATEDB permission if used. Redeploy and verify that the same login and 11 pages remain.
+3. Before enabling search indexing, test the homepage, contact form, mobile navigation, missing pages, redirects, sitemap and HTTPS. When the public domain is ready, confirm APP_URL is https://siamsamin.com and set **INDEXABLE=true** on the live app. Redeploy.
+
+If you lose the setup key before registration, replace it in hPanel and redeploy. Replacing the key cannot reopen registration after an admin exists.
 
 ## Future updates
 
-Push code to the branch connected to the Web app. Hostinger rebuilds the app. The first request applies pending database migrations under a lock. CMS edits, accounts and new uploads stay in PostgreSQL. Changes to seed content do not overwrite CMS edits. Use the dashboard for copy changes. Keep the database connection unchanged. Protect the deployment branch and restrict write access because server code can access credentials.
+Push code to main once it is connected to the Web app. Hostinger rebuilds the app. The first request applies pending database migrations under a lock. CMS edits, accounts and new uploads stay in PostgreSQL. Changes to seed content do not overwrite CMS edits. Use the dashboard for copy changes. Keep the database connection unchanged. Protect the deployment branch and restrict write access because server code can access credentials.
 
 Without DATABASE_URL the app shows a read-only portfolio preview. If a configured database fails, check the deployment logs, database permissions and TLS connection. Do not reset the database. If upgrading from disk storage, preserve existing files separately before switching hosts.
 
-Before launch, test the contact form, login and public pages. Back up the current site and database. When moving the domain in hPanel, update APP_URL to https://siamsamin.com and verify HTTPS, canonical URLs and redirects. Enable INDEXABLE=true only for the approved live site and redeploy. Keep backups before code changes. A code rollback does not reverse database migrations.
+Keep backups before code changes. A code rollback does not reverse database migrations.
 
 ## Optional local installation
 
