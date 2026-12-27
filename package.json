@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "next build --webpack",
+    "build": "next build --webpack && node verify-build.mjs",
     "start": "next start",
     "seed": "node --import tsx seed.ts",
     "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
