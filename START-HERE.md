@@ -28,6 +28,10 @@ Choose one option. Both require a PostgreSQL server. A GitHub connection cannot 
 
 ### 3. Enter private environment variables in hPanel
 
+[Download the Hostinger template](deploy/siamsamin.env) using the raw download button. Keep the repository copy free of credentials. In hPanel, remove incorrect entries first because imports keep existing values. Choose **Import .env**, then enter DATABASE_URL and SETUP_KEY privately. If a blank field is skipped, use **Add more**. Leave SETUP_KEY_HASH unset when using SETUP_KEY. The Docker-only POSTGRES_PASSWORD is unnecessary here.
+
+For future code updates, keep the private values in the same Hostinger app. GitHub pushes update code. They do not sync this template into hPanel. Change environment settings in hPanel and redeploy when needed.
+
 | Variable | Value |
 | --- | --- |
 | APP_URL | https://siamsamin.com or the exact temporary HTTPS origin without a trailing slash |

@@ -1,6 +1,8 @@
 node_modules/
 .next/
 .env*
+*.env
+!deploy/siamsamin.env
 !.env.example
 storage/
 .local/
