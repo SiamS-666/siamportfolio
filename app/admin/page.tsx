@@ -1,84 +1,1382 @@
 'use client'
+import { useState, useEffect, useRef } from 'react'
+import {
+  LayoutDashboard,
+  Files,
+  Newspaper,
+  BriefcaseBusiness,
+  Images,
+  Palette,
+  PanelsTopLeft,
+  Search,
+  Inbox,
+  Users,
+  Settings2,
+  ArchiveRestore,
+  History,
+  LogOut,
+  Plus,
+  ArrowUpRight,
+  ArrowRight,
+  ChevronRight,
+  FileText,
+  FilePenLine,
+  Pencil,
+  Eye,
+  Copy,
+  Trash2,
+  Globe,
+  Menu,
+  X,
+  CheckCircle2,
+  AlertCircle,
+  PanelLeft,
+  FolderOpen,
+  ChartNoAxesCombined,
+  Layers,
+  Upload,
+  Download,
+  Link2,
+  Clock3,
+  Mail,
+  Check,
+  Moon,
+  Sun,
+  ShieldCheck,
+  ExternalLink,
+} from 'lucide-react'
 import Access from './Access'
-import {useState,useEffect,useRef} from 'react'
-import {blank,blankItem,kinds,types} from '../../lib/model'
-const labels:any={overview:'Overview',pages:'Pages',sections:'Sections',projects:'Projects',categories:'Categories',media:'Media library',inquiries:'Inquiries',site_settings:'Site settings',history:'Revisions',audit:'Activity'}
-const choices:any={status:['DRAFT','PUBLISHED','ARCHIVED'],theme:['default','dark','light','accent'],type:types}
-const defaults:any={items:blankItem,faq:{question:'',answer:''},nav:{label:'',url:'',children:[]},footer:{label:'',links:[]},links:{label:'',url:''},children:{label:'',url:''},social:{label:'',url:''}}
-const slugify=(s:string)=>s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
-function diff(a:any,b:any,path=''):any[]{
- if(JSON.stringify(a)===JSON.stringify(b))return []
- if(a&&b&&typeof a==='object'&&typeof b==='object')return Array.from(new Set([...Object.keys(a),...Object.keys(b)])).flatMap(k=>diff(a[k],b[k],path+'.'+k))
- return [{field:path,before:a,now:b}]
+import { blank, portrait } from '../../lib/model'
+import Builder, { makeDoc } from './Builder'
+import {
+  UI,
+  useUI,
+  api,
+  Modal,
+  Text,
+  Select,
+  Check as Toggle,
+  Fields,
+  Seo,
+  download,
+  fmt,
+  nice,
+  status,
+  format,
+} from './widgets'
+import './studio.css'
+const nav: any[] = [
+  ['Workspace', 'Dashboard', LayoutDashboard],
+  ['', 'Pages', Files],
+  ['', 'Blog posts', Newspaper],
+  ['', 'Case studies', BriefcaseBusiness],
+  ['', 'Projects', Layers],
+  ['', 'Categories', FolderOpen],
+  ['', 'Media library', Images],
+  ['Appearance', 'Menus & footer', PanelsTopLeft, true],
+  ['', 'Global styles', Palette, true],
+  ['Growth', 'Search & SEO', ChartNoAxesCombined, true],
+  ['', 'Inquiries', Inbox, true],
+  ['Administration', 'Users', Users, true],
+  ['', 'Activity & revisions', History, true],
+  ['', 'Site settings', Settings2, true],
+  ['', 'Import & export', ArchiveRestore, true],
+]
+const model: any = {
+  'Media library': 'media',
+  Projects: 'projects',
+  Categories: 'categories',
+  Inquiries: 'inquiries',
 }
-function Field({name:n,v,set}:{name:string,v:any,set:(x:any)=>void}){
- if(['slot','key','createdAt','mime','size','width','height','source','template','page'].includes(n))return null
- if(n==='schema'||v===null)return <label>{n}<textarea rows={5} defaultValue={JSON.stringify(v,null,2)} onBlur={e=>{try{set(JSON.parse(e.target.value))}catch{alert('Invalid JSON. Last valid value retained.')}}}/></label>
- if(Array.isArray(v))return <details><summary>{n} · {v.length}</summary>{v.map((item,i)=><div className="group" key={i}><Field name={'Item '+(i+1)} v={item} set={value=>set(v.map((x,j)=>i===j?value:x))}/><div className="flex gap-2 flex-wrap"><button disabled={!i} onClick={()=>{let a=[...v];a.splice(i-1,0,...a.splice(i,1));set(a)}}>Move up</button><button onClick={()=>set([...v,structuredClone(item)])}>Duplicate</button><button onClick={()=>set(v.filter((_,j)=>i!==j))}>Remove</button></div></div>)}<button onClick={()=>set([...v,structuredClone(defaults[n]??v.at(-1)??'')])}>+ Add item</button></details>
- if(typeof v==='object'){
-  const body=Object.entries(v).map(([k,x])=><Field key={k} name={k} v={x} set={y=>set({...v,[k]:y})}/>)
-  return n?<details><summary>{n==='seo'?'SEO · AEO · GEO':n==='fields'?'Text, links & labels':n}</summary>{body}</details>:<>{body}</>
- }
- if(typeof v==='boolean')return <label><input type="checkbox" checked={v} onChange={e=>set(e.target.checked)}/> {n}</label>
- return <label>{n==='publishAt'?'Publish at (ISO 8601 with timezone)':n}{choices[n]?<select value={v} onChange={e=>set(e.target.value)}>{choices[n].map((x:string)=><option key={x}>{x}</option>)}</select>:typeof v==='number'?<input type="number" step="any" value={v} onChange={e=>set(+e.target.value)}/>:v.length>85||['body','html','message','description'].includes(n)?<textarea rows={4} value={v} onChange={e=>set(e.target.value)}/>:<input value={v} onChange={e=>set(e.target.value)}/>}</label>
+const actions: any = { Pages: 'page', 'Blog posts': 'post', 'Case studies': 'case' }
+const labels: any = {
+  page: 'Page',
+  post: 'Blog post',
+  service: 'Service',
+  case: 'Case study',
+  blog: 'Blog index',
 }
-export default function Admin(){
- const [copyFrom,Copy]=useState<string>()
- const [info,I]=useState<any>(),[k,K]=useState('overview'),[list,L]=useState<any[]>([]),[edit,E]=useState<any>(),[msg,M]=useState(''),[filter,F]=useState(''),[q,Q]=useState(''),[parent,P]=useState(''),[page,N]=useState(1),[sel,S]=useState<string[]>([]),[raw,R]=useState(''),[version,V]=useState(0)
- const drag=useRef(0),admin=info?.user.role==='ADMIN',logs=['history','audit'].includes(k)
- async function api(path:string,b?:any){
-  const form=b instanceof FormData
-  const res=await fetch('/api/cms/'+path,{method:b?'POST':'GET',headers:{'X-CMS':'1',...(!form?{'Content-Type':'application/json'}:{})},body:b?form?b:JSON.stringify(b):undefined})
-  const data=await res.json()
-  if(!res.ok){if(res.status===401)I(null);throw Error(data.error)}
-  return data
- }
- async function run(fn:()=>Promise<any>){M('');try{await fn()}catch(e:any){M(e.message)}}
- function go(key:string,p=''){Copy(undefined);K(key);P(p);E(null);R('');N(1);Q('');F('');S([]);M('');V(x=>x+1)}
- useEffect(()=>{let active=true;run(async()=>{
-  const summary=await api('overview')
-  const items=k==='overview'?[]:await api(logs?k+(parent?'?id='+parent:''):'list?'+new URLSearchParams({kind:k,parent,q,filter,page:String(page)}))
-  if(active){I(summary);L(items);S([])}
- });return ()=>{active=false}},[k,q,filter,parent,page,version])
- const update=(r:any,data:any)=>({kind:k,id:r.id,version:r.version,data,...(!r.id&&copyFrom?{copyFrom}:{})})
- function save(batch:any[]){run(async()=>{await api('save',batch);Copy(undefined);E(null);R('');M('Saved');V(x=>x+1)})}
- function reorder(i:number,j:number){
-  if(i===j||j<0||j>=list.length)return
-  const a=[...list];a.splice(j,0,...a.splice(i,1));L(a)
-  run(async()=>{try{await api('save',a.map((r,index)=>update(r,{...r.data,order:(page-1)*500+index*10})));V(x=>x+1)}catch(e){L(list);throw e}})
- }
- function upload(file?:File,id?:string){if(file)run(async()=>{const f=new FormData();f.set('file',file);if(id)f.set('id',id);await api('upload',f);V(x=>x+1)})}
- function download(v:any,name:string){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(v,null,2)],{type:'application/json'}));a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
- if(info===undefined)return <main className="p-10">{msg||'Loading studio…'}{msg&&<button onClick={()=>location.reload()}>Retry</button>}</main>
- if(!info)return <Access onLogin={()=>location.replace('/admin')}/>
- const count=(key:string)=>info.counts.find((x:any)=>x.kind===key)||{}
- const chosen=list.filter(x=>sel.includes(x.id))
- const preview=(slug:string)=>run(async()=>{const link=await api('preview?slug='+encodeURIComponent(slug));location.assign(link.url)})
- return <div className="shell"><aside><strong>SIAM SAMIN<span> / Studio</span></strong>{['overview',...kinds,'history','audit'].filter(x=>admin||!['history','audit','inquiries','site_settings'].includes(x)).map(x=><button aria-current={k===x?'page':undefined} key={x} onClick={()=>go(x)}>{labels[x]}</button>)}<button onClick={()=>run(async()=>{await api('logout',{});location.replace('/admin')})}>Sign out</button></aside>
- <main><header><small style={{overflowWrap:"anywhere"}}>{info.user.email} · {info.user.role}</small><a style={{marginLeft:"auto",fontWeight:700}} href="/admin/profile">My profile</a><a href="/" target="_blank">View site ↗</a></header>
- <h1>{edit?edit.id?'Edit record':'New record':labels[k]}</h1><p role="status">{msg}</p>
- {k==='overview'?<><div className="cards">{['pages','sections','projects','media',...(admin?['inquiries']:[])].map(key=><button key={key} onClick={()=>go(key)}>{labels[key]}<b>{count(key).total||0}</b>{key==='media'?((+count(key).bytes||0)/1048576).toFixed(2)+' MB':key==='inquiries'?(count(key).unread||0)+' unread':key==='pages'||key==='projects'?(count(key).drafts||0)+' drafts':''}</button>)}</div>
- {admin&&<section><h2>Content backup</h2><button onClick={()=>run(async()=>download(await api('export'),'siam-backup'))}>Export JSON</button><label>Import JSON<input type="file" accept=".json" onChange={e=>{const f=e.target.files?.[0];if(f&&confirm('Merge records and overwrite matching IDs?'))run(async()=>{await api('import',JSON.parse(await f.text()));go('overview')})}}/></label></section>}</>:edit?<section>
- <div className="toolbar"><button onClick={()=>{Copy(undefined);E(null);R('')}}>Cancel</button><button onClick={()=>{if(raw){try{E({...edit,data:JSON.parse(raw)});R('')}catch{M('Invalid JSON')}}else R(JSON.stringify(edit.data,null,2))}}>{raw?'Apply JSON':'Edit JSON'}</button>
- <button className="primary" onClick={()=>{try{save([update(edit,raw?JSON.parse(raw):edit.data)])}catch{M('Invalid JSON')}}}>Save changes</button></div>
- {raw?<textarea rows={26} className="font-mono" value={raw} onChange={e=>R(e.target.value)}/>:<Field name="" v={edit.data} set={data=>{if(!edit.id&&'slug'in data&&data.title!==edit.data.title&&(!data.slug||data.slug===slugify(edit.data.title)))data.slug=slugify(data.title);E({...edit,data})}}/>}
- </section>:logs?<>{list.map(r=><details key={r.id}><summary>{r.created_at} · {r.action||r.kind} {r.data?.title||r.entity}</summary><pre>{JSON.stringify(k==='history'?diff(r.data,r.current_data):r,null,2)}</pre>{k==='history'&&<button onClick={()=>{if(confirm('Restore this version?'))save([{kind:r.kind,restore:r.id}])}}>Restore</button>}</details>)}</>:<>
- <div className="toolbar"><input aria-label="Search" placeholder="Search titles" value={q} onChange={e=>{Q(e.target.value);N(1)}}/><select aria-label="Filter" value={filter} onChange={e=>{F(e.target.value);N(1)}}><option value="">All</option>{['DRAFT','PUBLISHED','ARCHIVED','archived','unread'].map(f=><option key={f}>{f}</option>)}</select>
- {['pages','categories','projects','sections'].includes(k)&&<button className="primary" onClick={()=>{if(k==='sections'&&!parent){M('Open Pages and choose Sections first.');return}E({data:{...blank(k as any,parent),order:list.length*10}})}}>+ Add</button>}
- {sel.length>0&&<button onClick={()=>save(chosen.map(r=>update(r,{...r.data,archived:true})))}>Archive {sel.length}</button>}
- {k==='inquiries'&&<button onClick={()=>run(async()=>download((await api('export')).records.filter((r:any)=>r.kind==='inquiries'),'inquiries'))}>Export inquiries</button>}</div>
- {k==='media'&&<section onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();upload(e.dataTransfer.files[0])}}><label>Drop an image or choose a file<input type="file" accept="image/*" onChange={e=>upload(e.target.files?.[0])}/></label>{admin&&<button onClick={()=>confirm('Remove archived assets without references?')&&run(async()=>{await api('cleanup',{});go('media')})}>Clean up unused archived assets</button>}</section>}
- {list.map((r,i)=><section key={r.id} draggable={!q&&!filter} onDragStart={()=>drag.current=i} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!q&&!filter)reorder(drag.current,i)}}>
- <div className="line"><input aria-label={'Select '+r.data.title} type="checkbox" checked={sel.includes(r.id)} onChange={()=>S(sel.includes(r.id)?sel.filter(x=>x!==r.id):[...sel,r.id])}/><h2>{r.data.title}</h2><small>{r.data.archived?'Archived':r.data.status||r.data.type||''}</small></div>
- {k==='media'&&<><img width="120" src={'/media/'+r.id} alt={r.data.alt}/><p>{r.data.width} × {r.data.height} · {r.uses} references</p><button onClick={()=>navigator.clipboard.writeText(location.origin+'/media/'+r.id)}>Copy URL</button><button onClick={()=>navigator.clipboard.writeText(r.id)}>Copy ID</button>{admin&&<label>Replace<input type="file" onChange={e=>upload(e.target.files?.[0],r.id)}/></label>}</>}
- <div className="flex flex-wrap gap-2"><button onClick={()=>E(r)}>Edit</button>
- {k==='pages'&&<button onClick={()=>go('sections',r.id)}>Sections</button>}
- {['pages','projects'].includes(k)&&<button onClick={()=>preview(r.data.slug)}>Preview</button>}
- {k==='sections'&&<button onClick={()=>save([update(r,{...r.data,visible:!r.data.visible})])}>{r.data.visible?'Hide':'Show'}</button>}
- {!q&&!filter&&<><button aria-label="Move up" disabled={!i} onClick={()=>reorder(i,i-1)}>↑</button><button aria-label="Move down" disabled={i===list.length-1} onClick={()=>reorder(i,i+1)}>↓</button></>}
- {['pages','sections','categories','projects'].includes(k)&&<button onClick={()=>{const d={...r.data,title:r.data.title+' copy'};if('slug'in d)d.slug=(d.slug||'home')+'-copy';if(d.status){d.status='DRAFT';d.seo={...d.seo,canonical:''}}if(k==='pages')Copy(r.id);E({data:d})}}>Duplicate</button>}
- {admin&&<button onClick={()=>go('history',r.id)}>History</button>}
- {k!=='site_settings'&&<><button onClick={()=>save([update(r,{...r.data,archived:!r.data.archived})])}>{r.data.archived?'Unarchive':'Archive'}</button><button onClick={()=>{if(r.uses)return M('Remove media references first');if(confirm('Delete '+r.data.title+'?'))save([{kind:k,id:r.id,version:r.version,remove:true}])}}>Delete</button></>}</div></section>)}
- {!list.length&&<p>No matching records.</p>}<button disabled={page===1} onClick={()=>N(page-1)}>Previous</button> {page} <button disabled={!(list[0]?.total>page*50)} onClick={()=>N(page+1)}>Next</button></>}
- </main></div>
+const badge = (r: any) => (
+  <span className={'badge ' + status(r.data)}>{r.hasDraft ? 'Live + draft' : status(r.data)}</span>
+)
+function Title({ title, desc, children }: any) {
+  return (
+    <div className="titlebar">
+      <div>
+        <h1>{title}</h1>
+        {desc && <p>{desc}</p>}
+      </div>
+      <div className="line">{children}</div>
+    </div>
+  )
+}
+function Empty({ text }: any) {
+  return (
+    <div className="empty">
+      <FolderOpen />
+      <p>{text}</p>
+    </div>
+  )
+}
+function UploadButton({ id }: any) {
+  const { run, upload, notify } = useUI()
+  return (
+    <label className="file">
+      <Upload />
+      {id ? 'Replace' : 'Upload images'}
+      <input
+        type="file"
+        multiple={!id}
+        accept="image/png,image/webp,image/avif,image/jpeg"
+        onChange={(e) => {
+          const files = Array.from(e.target.files || [])
+          e.target.value = ''
+          if (!files.length || (id && !confirm('Replace this file everywhere it is used?'))) return
+          run(async () => {
+            for (const f of files) await upload(f, id)
+            notify('Upload complete')
+          })
+        }}
+      />
+    </label>
+  )
+}
+function Dashboard() {
+  const { ws, go, open, create, admin } = useUI()
+  const pages = ws.pages,
+    home = pages.find((r: any) => !r.data.slug)
+  const recent = pages.slice(0, 6),
+    live = pages.filter((p: any) => status(p.data) === 'Published').length
+  const count = pages.filter((p: any) => p.hasDraft || status(p.data) === 'Draft').length
+  const stats: any[] = [
+    ['Pages', pages.length, live + ' published', Files],
+    ['Blog posts', pages.filter((p: any) => format(p.data) === 'post').length, 'Articles', Newspaper],
+    ['Media library', ws.media.length, 'Images', Images],
+    admin
+      ? ['Inquiries', ws.leads.length, ws.leads.filter((r: any) => !r.data.read).length + ' unread', Inbox]
+      : ['Projects', ws.projects.length, 'Portfolio', Layers],
+  ]
+  return (
+    <>
+      <Title title="Dashboard" desc="Your content, publishing and site activity.">
+        <a className="btn" href="/" target="_blank" rel="noopener">
+          View website <ArrowUpRight />
+        </a>
+        <button className="primary" onClick={() => create('page')}>
+          <Plus />
+          Add page
+        </button>
+      </Title>
+      <div className="stats">
+        {stats.map(([name, n, detail, Icon], i) => (
+          <button key={name} onClick={() => go(name)}>
+            <span className={'tile t' + i}>
+              <Icon />
+            </span>
+            <span>
+              {name}
+              <b>{n}</b>
+              <small>{detail}</small>
+            </span>
+            <ChevronRight />
+          </button>
+        ))}
+      </div>
+      <div className="dash-grid">
+        <div>
+          <section>
+            <div className="cardhead">
+              <h2>Recent pages</h2>
+              <button className="text" onClick={() => go('Pages')}>
+                All pages <ArrowRight />
+              </button>
+            </div>
+            <div className="list">
+              {recent.map((r: any) => (
+                <button className="recent" key={r.id} onClick={() => open(r)}>
+                  <span className="tile">
+                    <FileText />
+                  </span>
+                  <span className="maincell">
+                    <b>{r.data.title}</b>
+                    <small>/{r.data.slug}</small>
+                  </span>
+                  {badge(r)}
+                  <small className="date">{fmt(r.updated)}</small>
+                  <Pencil />
+                </button>
+              ))}
+            </div>
+          </section>
+          {admin && (
+            <section>
+              <div className="cardhead">
+                <h2>Latest inquiries</h2>
+                <button className="text" onClick={() => go('Inquiries')}>
+                  Open inbox <ArrowRight />
+                </button>
+              </div>
+              {ws.leads.length ? (
+                ws.leads.slice(0, 3).map((r: any) => (
+                  <button key={r.id} className="recent" onClick={() => go('Inquiries')}>
+                    <Mail />
+                    <span className="maincell">
+                      <b>{r.data.title}</b>
+                      <small>{r.data.message}</small>
+                    </span>
+                    {r.data.stage || 'New'}
+                  </button>
+                ))
+              ) : (
+                <Empty text="New form submissions will appear here." />
+              )}
+            </section>
+          )}
+        </div>
+        <div>
+          <section>
+            <div className="cardhead">
+              <h2>Quick actions</h2>
+            </div>
+            {[
+              [FilePenLine, 'Edit homepage', () => home && open(home)],
+              [Newspaper, 'Write a post', () => create('post')],
+              [Images, 'Manage media', () => go('Media library')],
+              ...(admin ? [[PanelsTopLeft, 'Edit navigation', () => go('Menus & footer')]] : []),
+            ].map(([Icon, t, fn]: any) => (
+              <button key={t} className="quick" onClick={fn}>
+                <Icon />
+                {t}
+                <ChevronRight />
+              </button>
+            ))}
+          </section>
+          <section className="health">
+            <div className="cardhead">
+              <h2>Site status</h2>
+              <span className="pulse" />
+            </div>
+            <div className="pair">
+              <span>Database</span>
+              <b>
+                <CheckCircle2 />
+                {ws.engine}
+              </b>
+            </div>
+            <div className="pair">
+              <span>Drafts & edits</span>
+              <b>{count}</b>
+            </div>
+            <div className="pair">
+              <span>Search indexing</span>
+              <b>{ws.indexable ? 'Enabled' : 'Off'}</b>
+            </div>
+            {!ws.indexable && (
+              <p className="notice">Public search indexing is off in Hostinger. Review SEO before launch.</p>
+            )}
+            {admin && (
+              <button className="text" onClick={() => go('Search & SEO')}>
+                Review SEO <ArrowRight />
+              </button>
+            )}
+          </section>
+          <section className="pad">
+            <h2>Getting started</h2>
+            <details>
+              <summary>Change an existing page</summary>
+              <p>
+                Open Pages, choose a page and click a section in the preview. On a phone, select it under
+                Structure. Save a draft to review it privately.
+              </p>
+            </details>
+            <details>
+              <summary>Build a new page</summary>
+              <p>
+                Choose Add page or duplicate an existing page. Give it a unique URL, edit the sections and
+                check the SEO tab. Use Preview to check the layout.
+              </p>
+            </details>
+            {admin && (
+              <>
+                <details>
+                  <summary>Publish and update the menu</summary>
+                  <p>
+                    Publish the page, then open Menus &amp; footer. Add a menu item, expand it and choose the
+                    page under Link to. Save settings to update the public menu.
+                  </p>
+                </details>
+                <details>
+                  <summary>Recover an earlier version</summary>
+                  <p>
+                    Open a page and select Page revisions beside Redo. Choose a full page version, review the
+                    preview, then publish. For older versions marked Page details, the current sections stay
+                    in place.
+                  </p>
+                </details>
+              </>
+            )}
+          </section>
+        </div>
+      </div>
+    </>
+  )
+}
+function Library({ view }: any) {
+  const { ws, open, admin, run, create, mutate, edit, duplicate, go, notify } = useUI()
+  const [q, Q] = useState(''),
+    [filter, F] = useState('All'),
+    [selected, S] = useState<string[]>([]),
+    [limit, L] = useState(25)
+  const pages = !!actions[view],
+    media = view === 'Media library',
+    leads = view === 'Inquiries',
+    kind = model[view] || 'pages'
+  const rows = pages
+    ? ws.pages.filter((r: any) => view === 'Pages' || format(r.data) === actions[view])
+    : leads
+      ? ws.leads
+      : ws[kind]
+  const options = pages
+    ? ['All', 'Published', 'Draft', 'Scheduled', 'Archived']
+    : leads
+      ? ['All', 'Unread', 'New', 'Contacted', 'Qualified', 'Won', 'Closed', 'Archived']
+      : ['All', 'Archived']
+  const match = (r: any, f: string) =>
+    f === 'Archived'
+      ? r.data.archived || r.data.status === 'ARCHIVED'
+      : !r.data.archived &&
+        (f === 'All' ||
+          (pages
+            ? status(r.data) === f || (f === 'Draft' && r.hasDraft)
+            : leads
+              ? f === 'Unread'
+                ? !r.data.read
+                : (r.data.stage || 'New') === f
+              : false))
+  const showing = rows.filter(
+    (r: any) =>
+      match(r, filter) &&
+      [r.data.title, r.data.slug, r.data.email, r.data.message]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.toLowerCase()),
+  )
+  const chosen = showing.filter((r: any) => selected.includes(r.id))
+  const protect = (r: any) =>
+    (kind === 'pages' && !r.data.slug) ||
+    (kind === 'media' && (r.id === portrait || ws.usage.some((x: any) => x.asset_id === r.id)))
+  const archive = (rs: any[], flag: boolean) => {
+    if (rs.some(protect)) return notify('The homepage and referenced images are protected.')
+    if (!confirm((flag ? 'Archive ' : 'Restore ') + rs.length + ' item(s)?')) return
+    run(async () => {
+      await mutate(rs.map((r) => ({ id: r.id, version: r.version, kind, archive: flag })))
+      S([])
+    })
+  }
+  function remove(r: any) {
+    if (protect(r)) return
+    if (confirm('Delete ' + r.data.title + ' permanently? Linked content may prevent deletion.'))
+      run(() => mutate([{ id: r.id, version: r.version, kind, remove: true }]))
+  }
+  const add = () => (pages ? create(actions[view]) : edit({ kind, data: blank(kind) }))
+  return (
+    <>
+      <Title
+        title={view}
+        desc={
+          media
+            ? 'Manage images, descriptions and focal points. Up to 8 MB per file.'
+            : leads
+              ? 'The 500 most recent submissions. Export the full inbox at any time.'
+              : pages
+                ? 'Open any page to edit its content, layout and search appearance.'
+                : view === 'Projects'
+                  ? 'Manage work shown in project list sections.'
+                  : 'Organize project categories.'
+        }
+      >
+        {media ? (
+          <UploadButton />
+        ) : leads ? (
+          <button
+            onClick={() =>
+              run(async () =>
+                download(
+                  (await api('export')).records.filter((r: any) => r.kind === 'inquiries'),
+                  'siam-inquiries',
+                ),
+              )
+            }
+          >
+            <Download />
+            Export inquiries
+          </button>
+        ) : (
+          <>
+            {view === 'Blog posts' && !ws.pages.some((r: any) => r.data.slug === 'blog') && (
+              <button onClick={() => create('blog')}>Create blog index</button>
+            )}
+            <button className="primary" onClick={add}>
+              <Plus />
+              Add {pages ? labels[actions[view]].toLowerCase() : view === 'Projects' ? 'project' : 'category'}
+            </button>
+          </>
+        )}
+      </Title>
+      <section className="library">
+        <div className="line sorting">
+          <div className="tabs">
+            {options.map((f: string) => (
+              <button
+                key={f}
+                className={filter === f ? 'on' : ''}
+                onClick={() => {
+                  F(f)
+                  S([])
+                }}
+              >
+                {f} {rows.filter((r: any) => match(r, f)).length}
+              </button>
+            ))}
+          </div>
+          <input
+            type="search"
+            aria-label="Search records"
+            placeholder="Search…"
+            value={q}
+            onChange={(e) => Q(e.target.value)}
+          />
+        </div>
+        {chosen.length > 0 && (
+          <div className="line pad">
+            <button onClick={() => archive(chosen, filter !== 'Archived')}>
+              {filter === 'Archived' ? 'Restore' : 'Archive'} {chosen.length} selected
+            </button>
+            <button onClick={() => S([])}>Clear</button>
+          </div>
+        )}
+        <div className={media ? 'media-grid' : 'list'}>
+          {showing.slice(0, limit).map((r: any) => {
+            const d = r.data,
+              archived = d.archived,
+              can = admin || !pages || d.status === 'DRAFT'
+            const editor = () => (pages ? open(r) : edit(r))
+            return (
+              <div key={r.id} className={'entry ' + (media ? 'media' : '')}>
+                {media && <img loading="lazy" alt={d.alt} src={'/media/' + r.id} />}
+                {can && !protect(r) && (
+                  <input
+                    type="checkbox"
+                    aria-label={'Select ' + d.title}
+                    checked={selected.includes(r.id)}
+                    onChange={() =>
+                      S(selected.includes(r.id) ? selected.filter((x) => x !== r.id) : [...selected, r.id])
+                    }
+                  />
+                )}
+                <button className="maincell" onClick={editor}>
+                  <b>{d.title}</b>
+                  <small>
+                    {pages || d.slug
+                      ? '/' + d.slug
+                      : media
+                        ? d.width +
+                          ' × ' +
+                          d.height +
+                          ' · ' +
+                          Math.ceil(d.size / 1024) +
+                          ' KB · ' +
+                          (ws.usage.find((x: any) => x.asset_id === r.id)?.total || 0) +
+                          ' references'
+                        : d.email + ' · ' + d.message}
+                  </small>
+                </button>
+                {pages || kind === 'projects' ? (
+                  badge(r)
+                ) : leads ? (
+                  <span className={'badge ' + (!d.read ? 'Draft' : '')}>
+                    {!d.read ? 'Unread' : d.stage || 'New'}
+                  </span>
+                ) : null}
+                <div className="line tools">
+                  <button onClick={editor} title="Edit">
+                    <Pencil />
+                    {pages ? 'Edit' : ''}
+                  </button>
+                  {pages && (
+                    <>
+                      <button
+                        title={r.hasDraft ? 'Preview published version' : 'Preview saved page'}
+                        onClick={() =>
+                          run(async () => {
+                            const p = await api('preview?slug=' + encodeURIComponent(d.slug))
+                            location.assign(p.url)
+                          })
+                        }
+                      >
+                        <Eye />
+                      </button>
+                      <button title="Duplicate page" onClick={() => duplicate(r)}>
+                        <Copy />
+                      </button>
+                    </>
+                  )}
+                  {media && (
+                    <>
+                      <button
+                        title="Copy image URL"
+                        onClick={() =>
+                          run(async () => {
+                            await navigator.clipboard.writeText(location.origin + '/media/' + r.id)
+                            notify('URL copied')
+                          })
+                        }
+                      >
+                        <Link2 />
+                      </button>
+                      {admin && <UploadButton id={r.id} />}
+                    </>
+                  )}
+                  {can && !protect(r) && (
+                    <button title={archived ? 'Restore' : 'Archive'} onClick={() => archive([r], !archived)}>
+                      <ArchiveRestore />
+                    </button>
+                  )}
+                  {admin && archived && !protect(r) && (
+                    <button title="Delete permanently" onClick={() => remove(r)}>
+                      <Trash2 />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        {!showing.length && (
+          <Empty
+            text={q || filter !== 'All' ? 'No items match this view.' : 'No ' + view.toLowerCase() + ' yet.'}
+          />
+        )}
+        {showing.length > limit && <button onClick={() => L(limit + 25)}>Load more</button>}
+      </section>
+    </>
+  )
+}
+function Settings({ view }: any) {
+  const { ws, run, mutate, busy, setDirty } = useUI(),
+    r = ws.settings
+  const [d, D] = useState(r.data)
+  const set = (x: any) => {
+    D(x)
+    setDirty(true)
+  }
+  const save = () => {
+    if (confirm('Apply these settings to the website?'))
+      run(async () => {
+        await mutate([{ kind: 'site_settings', version: r.version, id: r.id, data: d }])
+        setDirty(false)
+      })
+  }
+  const field = (k: string) => <Fields name={k} v={d[k]} set={(x: any) => set({ ...d, [k]: x })} />
+  const a = d.appearance || {}
+  const tok = (k: string, def: any) => ({
+    v: a[k] ?? def,
+    set: (v: any) => set({ ...d, appearance: { ...a, [k]: v } }),
+  })
+  return (
+    <>
+      <Title title={view} desc="These changes apply across the site when saved.">
+        <button className="primary" disabled={busy} onClick={save}>
+          <Check />
+          Save settings
+        </button>
+      </Title>
+      {view === 'Menus & footer' ? (
+        <div className="columns">
+          <section className="pad">
+            <h2>Primary navigation</h2>
+            <p>Choose a page to keep links up to date automatically. An empty list uses the original menu.</p>
+            {!d.nav.length && (
+              <button
+                onClick={() =>
+                  set({
+                    ...d,
+                    nav: ws.pages
+                      .filter(
+                        (x: any) =>
+                          status(x.data) === 'Published' &&
+                          ['', 'about', 'case-study', 'services', 'contact', 'blog'].includes(x.data.slug),
+                      )
+                      .sort((x: any, y: any) => x.data.slug.localeCompare(y.data.slug))
+                      .map((x: any) => ({
+                        pageId: x.id,
+                        url: '/' + x.data.slug,
+                        label: nice(x.data.slug.replace('-', ' ') || 'home'),
+                        children: [],
+                      })),
+                  })
+                }
+              >
+                Start with published pages
+              </button>
+            )}
+            {field('nav')}
+          </section>
+          <section className="pad">
+            <h2>Footer columns</h2>
+            <p>
+              Columns and social links can be changed separately. Leave either list empty to keep its original
+              links.
+            </p>
+            {field('footer')}
+            <h2>Social links</h2>
+            {field('social')}
+          </section>
+        </div>
+      ) : view === 'Global styles' ? (
+        <div className="columns">
+          <section className="pad">
+            <h2>Site appearance</h2>
+            <div className="colors">
+              <Text label="Accent" type="color" {...tok('accent', '#286f64')} />
+              <Text label="Background" type="color" {...tok('background', '#f6f8f6')} />
+              <Text label="Text" type="color" {...tok('ink', '#152b26')} />
+            </div>
+            <Select
+              label="Font family"
+              options={{
+                '': 'Original typefaces',
+                'system-ui': 'System sans',
+                Georgia: 'Georgia',
+                Arial: 'Arial',
+              }}
+              v={a.font || ''}
+              set={(v: string) => tok('font', '').set(v || undefined)}
+            />
+            <Text
+              label="Content width · 760–1600 px"
+              type="number"
+              min={760}
+              max={1600}
+              {...tok('width', 1200)}
+            />
+            <Text label="Button radius · 0–70 px" type="number" min={0} max={70} {...tok('radius', 20)} />
+            <button onClick={() => set({ ...d, appearance: {} })}>Reset to original styles</button>
+          </section>
+          <section
+            className="swatch"
+            style={{ background: a.background || '#f5f8f6', color: a.ink || '#163c34', fontFamily: a.font }}
+          >
+            <small>STYLE SAMPLE</small>
+            <h2>
+              Get found.
+              <br />
+              Get chosen.
+            </h2>
+            <p>Original components may have their own styles.</p>
+            <span style={{ background: a.accent || '#286f64', borderRadius: a.radius ?? 20 }}>
+              Start a project ↗
+            </span>
+          </section>
+        </div>
+      ) : (
+        <div className="columns">
+          <section className="pad">
+            <h2>Identity</h2>
+            {field('title')}
+            {field('domain')}
+            {field('logo')}
+            {field('favicon')}
+          </section>
+          <section className="pad">
+            <h2>Publishing</h2>
+            <Text
+              label="Google Analytics measurement ID"
+              placeholder="G-…"
+              v={d.analytics}
+              set={(x: string) => set({ ...d, analytics: x })}
+            />
+            <p>Analytics loads when indexing is enabled.</p>
+            <Toggle
+              label="Maintenance mode"
+              v={d.maintenance}
+              set={(x: boolean) => set({ ...d, maintenance: x })}
+            />
+            <p>Visitors will see a temporary maintenance message. Your admin stays accessible.</p>
+            <div className="pair">
+              <span>Database</span>
+              {ws.engine}
+            </div>
+            <div className="pair">
+              Search indexing <b>{ws.indexable ? 'Enabled' : 'Disabled'}</b>
+            </div>
+          </section>
+        </div>
+      )}
+    </>
+  )
+}
+function SearchPanel() {
+  const { ws, open, manage } = useUI(),
+    [slug, S] = useState(''),
+    [id, I] = useState('')
+  const pages = [...ws.pages, ...ws.projects]
+  return (
+    <>
+      <Title title="Search & SEO" desc="Check page metadata, search settings and permanent redirects.">
+        <a href="/sitemap.xml" target="_blank">
+          Sitemap ↗
+        </a>
+        <a href="/robots.txt" target="_blank">
+          Robots ↗
+        </a>
+      </Title>
+      {!ws.indexable && (
+        <p className="notice">
+          Indexing is off for the entire site. Enable INDEXABLE in Hostinger only after checking public pages.
+        </p>
+      )}
+      <div className="dash-grid">
+        <section>
+          <div className="cardhead">
+            <h2>Page checks</h2>
+          </div>
+          {ws.pages.map((r: any) => {
+            const { seo: s, keywords } = r.data
+            const issues = [
+              !s.title && 'Uses page title',
+              !s.description && 'Missing description',
+              s.robots.includes('noindex') && 'Noindex',
+              s.title &&
+                ws.pages.some((x: any) => x.id !== r.id && x.data.seo.title === s.title) &&
+                'Duplicate title',
+              keywords &&
+                ws.pages.some(
+                  (x: any) => x.id !== r.id && x.data.keywords?.toLowerCase() === keywords.toLowerCase(),
+                ) &&
+                'Shared keyword target',
+            ].filter(Boolean)
+            return (
+              <button key={r.id} className="recent" onClick={() => open(r)}>
+                {issues.length ? <AlertCircle /> : <CheckCircle2 />}
+                <span className="maincell">
+                  <b>{s.title || r.data.title}</b>
+                  <small>{issues.join(' · ') || 'Title and description present'}</small>
+                </span>
+                <Pencil />
+              </button>
+            )
+          })}
+        </section>
+        <section className="pad">
+          <h2>Redirects</h2>
+          <p>URL changes automatically redirect to the renamed page.</p>
+          <Text label="Old path" v={slug} set={S} placeholder="/old-page" />
+          <Select
+            label="Destination"
+            v={id}
+            set={I}
+            options={{
+              '': 'Choose page',
+              ...Object.fromEntries(
+                pages
+                  .filter((r: any) => status(r.data) === 'Published')
+                  .map((r: any) => [r.id, '/' + r.data.slug]),
+              ),
+            }}
+          />
+          <button
+            disabled={!id || !slug}
+            onClick={() => manage({ action: 'redirect', slug: slug.replace(/^\/|\/$/g, ''), target: id })}
+          >
+            Add redirect
+          </button>
+          {ws.redirects.map((r: any) => (
+            <div className="pair" key={r.slug}>
+              <span>
+                /{r.slug} → /{pages.find((p: any) => p.id === r.target)?.data.slug}
+              </span>
+              <button
+                title="Remove redirect"
+                onClick={() => confirm('Remove redirect?') && manage({ ...r, action: 'remove-redirect' })}
+              >
+                <Trash2 />
+              </button>
+            </div>
+          ))}
+        </section>
+      </div>
+    </>
+  )
+}
+function Tools({ view }: any) {
+  const { ws, manage, run, mutate, refresh, notify, open } = useUI()
+  const [email, E] = useState(''),
+    [pass, P] = useState(''),
+    [log, L] = useState<any[]>([]),
+    [show, H] = useState(false)
+  return (
+    <>
+      <Title title={view} />
+      {view === 'Users' ? (
+        <div className="columns">
+          <section className="pad">
+            <h2>Studio access</h2>
+            {ws.users.map((u: any) => (
+              <div className="pair" key={u.id}>
+                <div>
+                  <b>{u.display_name || u.email}</b>
+                  <small>
+                    {u.role} · {u.active} sessions · Last login {fmt(u.last_login_at)}
+                  </small>
+                </div>
+                {u.email === ws.user.email ? (
+                  <a href="/admin/profile">Profile</a>
+                ) : (
+                  <>
+                    <button
+                      onClick={() =>
+                        confirm('End this user’s active sessions?') && manage({ action: 'revoke', id: u.id })
+                      }
+                    >
+                      Sign out
+                    </button>
+                    {u.role === 'EDITOR' && (
+                      <button
+                        className="danger"
+                        onClick={() =>
+                          confirm(
+                            'Remove access for ' + u.email + '? Their content will remain on the site.',
+                          ) && manage({ action: 'remove-editor', id: u.id })
+                        }
+                      >
+                        Remove editor
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            ))}
+          </section>
+          <section className="pad">
+            <h2>Add an editor</h2>
+            <p>
+              Editors can prepare drafts and upload images. Administrators control publication and settings.
+            </p>
+            <Text label="Email" type="email" v={email} set={E} />
+            <Text
+              label="Initial password"
+              type="password"
+              autoComplete="new-password"
+              v={pass}
+              set={P}
+              hint="At least 15 characters. Share securely."
+            />
+            <button
+              className="primary"
+              disabled={!email || pass.trim().length < 15}
+              onClick={() => {
+                manage({ action: 'add-editor', email, password: pass })
+                P('')
+              }}
+            >
+              Create editor
+            </button>
+          </section>
+        </div>
+      ) : view === 'Activity & revisions' ? (
+        <section>
+          <div className="cardhead">
+            <h2>{show ? 'Record revisions' : 'Recent activity'}</h2>
+            <button
+              onClick={() =>
+                run(async () => {
+                  if (!show) L(await api('history'))
+                  H(!show)
+                })
+              }
+            >
+              {show ? 'Show activity' : 'Show revisions'}
+            </button>
+          </div>
+          {(show ? log : ws.activity).map((r: any) => (
+            <div key={r.id} className="pair logrow">
+              <div>
+                <b>{show ? r.data.title : r.action + ' · ' + nice(r.entity)}</b>
+                <small>
+                  {show ? nice(r.kind) + ' · Version ' + r.version : r.actor} ·{' '}
+                  {new Date(r.created_at).toLocaleString()}
+                </small>
+              </div>
+              {show &&
+                (r.kind === 'pages' ? (
+                  <button onClick={() => open({ id: r.entity_id })}>Open editor</button>
+                ) : (
+                  <button
+                    onClick={() =>
+                      confirm('Restore this version?') && run(() => mutate([{ kind: r.kind, restore: r.id }]))
+                    }
+                  >
+                    Restore
+                  </button>
+                ))}
+            </div>
+          ))}
+        </section>
+      ) : (
+        <div className="columns">
+          <section className="pad">
+            <h2>Export content</h2>
+            <p>
+              Download records and revision history. This includes private inquiries. Store the file securely.
+            </p>
+            <button
+              className="primary"
+              onClick={() => run(async () => download(await api('export'), 'siam-content'))}
+            >
+              <Download />
+              Export JSON
+            </button>
+            <p className="notice">
+              For full recovery, back up the database and uploads in Hostinger. Content exports exclude
+              accounts, sessions and image files.
+            </p>
+          </section>
+          <section className="pad">
+            <h2>Import content</h2>
+            <p>Import a Studio content export into this database. Matching IDs will be overwritten.</p>
+            <input
+              type="file"
+              accept=".json"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f && confirm('Merge this export and overwrite matching records?'))
+                  run(async () => {
+                    await api('import', JSON.parse(await f.text()))
+                    await refresh()
+                    notify('Import complete')
+                  })
+              }}
+            />
+          </section>
+        </div>
+      )}
+    </>
+  )
+}
+function RecordForm({ row, close }: any) {
+  const { mutate, run, admin, busy } = useUI(),
+    [d, D] = useState(row.data),
+    k = row.kind
+  const bind = (key: string) => ({ v: d[key], set: (x: any) => D({ ...d, [key]: x }) })
+  const leave = () => {
+    if (d === row.data || confirm('Discard edits?')) close()
+  }
+  return (
+    <Modal
+      title={
+        (row.id ? 'Edit ' : 'New ') +
+        ({ projects: 'project', categories: 'category', media: 'image', inquiries: 'inquiry' } as any)[k]
+      }
+      close={leave}
+    >
+      <div className="pad">
+        {k === 'inquiries' ? (
+          <>
+            <h2>{d.title}</h2>
+            <a href={'mailto:' + d.email}>{d.email}</a>
+            <p>{d.message}</p>
+            <details>
+              <summary>Form details</summary>
+              {Object.entries(d.details).map(([key, val]) => (
+                <div className="pair" key={key}>
+                  {nice(key)}
+                  <b>{String(val)}</b>
+                </div>
+              ))}
+            </details>
+            <Toggle label="Read" {...bind('read')} />
+            <Select
+              label="Stage"
+              v={d.stage || 'New'}
+              set={bind('stage').set}
+              options={{
+                New: 'New',
+                Contacted: 'Contacted',
+                Qualified: 'Qualified',
+                Won: 'Won',
+                Closed: 'Closed',
+              }}
+            />
+            <Text label="Private notes" multi {...bind('notes')} />
+          </>
+        ) : k === 'media' ? (
+          <>
+            <img src={'/media/' + row.id} alt={d.alt} />
+            <Text label="Title" {...bind('title')} />
+            <Text label="Alternative text" {...bind('alt')} />
+            {['x', 'y'].map((axis) => (
+              <Text
+                key={axis}
+                label={'Focal point ' + axis.toUpperCase()}
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                {...bind(axis)}
+              />
+            ))}
+          </>
+        ) : (
+          <>
+            <Fields
+              v={Object.fromEntries(Object.entries(d).filter(([k]) => k !== 'seo'))}
+              set={(x: any) => D({ ...d, ...x })}
+            />
+            {d.seo && (
+              <details>
+                <summary>Search & SEO</summary>
+                <Seo d={d} set={D} />
+              </details>
+            )}
+          </>
+        )}
+      </div>
+      <div className="modalbar">
+        <button onClick={leave}>Cancel</button>
+        <button
+          className="primary"
+          disabled={busy || (!admin && row.data.status === 'PUBLISHED')}
+          onClick={() =>
+            run(async () => {
+              await mutate([{ kind: k, id: row.id, version: row.version, data: d }])
+              close()
+            })
+          }
+        >
+          Save changes
+        </button>
+      </div>
+    </Modal>
+  )
+}
+export default function Studio() {
+  const [ws, W] = useState<any>(),
+    [view, V] = useState('Dashboard'),
+    [doc, D] = useState<any>(),
+    [row, R] = useState<any>(),
+    [modal, M] = useState(''),
+    [msg, N] = useState(''),
+    [error, Err] = useState(''),
+    [busy, B] = useState(false),
+    [query, Q] = useState(''),
+    [mobile, O] = useState(false),
+    [dark, T] = useState(false),
+    [dirty, setDirty] = useState(false),
+    [slim, S] = useState(false)
+  const admin = ws?.user.role === 'ADMIN',
+    timer = useRef<any>(0)
+  function notify(t: string) {
+    N(t)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => N(''), 4500)
+  }
+  const refresh = async () => W(await api('workspace'))
+  async function run(fn: () => Promise<any>) {
+    if (busy) return
+    B(true)
+    Err('')
+    try {
+      await fn()
+    } catch (e: any) {
+      Err(e.message)
+      if (row) alert(e.message)
+    } finally {
+      B(false)
+    }
+  }
+  useEffect(() => {
+    refresh().catch((e) => (e.auth ? W(null) : Err(e.message)))
+    try {
+      T(localStorage.getItem('studio-theme') === 'dark')
+    } catch {}
+  }, [])
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.key === 'Escape') O(false)
+      if (ws && !doc && !row && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        M('search')
+        Q('')
+      }
+    }
+    function before(e: BeforeUnloadEvent) {
+      if (dirty) {
+        e.preventDefault()
+        e.returnValue = ''
+      }
+    }
+    window.addEventListener('keydown', key)
+    window.addEventListener('beforeunload', before)
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('beforeunload', before)
+    }
+  }, [ws, doc, row, dirty])
+  if (ws === undefined)
+    return (
+      <main>
+        {error || 'Opening your workspace…'}
+        {error && <button onClick={() => location.reload()}>Retry</button>}
+      </main>
+    )
+  if (!ws) return <Access onLogin={() => location.replace('/admin')} />
+  function leave() {
+    if (dirty && !confirm('Discard unsaved settings?')) return false
+    setDirty(false)
+    M('')
+    O(false)
+    Err('')
+    return true
+  }
+  function go(name: string) {
+    if (leave()) {
+      V(name)
+      window.scrollTo(0, 0)
+    }
+  }
+  const open = (r: any, copy = false) => {
+    if (!leave()) return
+    run(async () => {
+      const v = await api('document?id=' + r.id)
+      D(copy ? makeDoc('page', v) : v)
+      window.scrollTo(0, 0)
+    })
+  }
+  const create = (type = 'page') => {
+    if (leave()) D(makeDoc(type))
+  }
+  async function mutate(batch: any[]) {
+    await api('save', batch)
+    await refresh()
+    notify('Changes saved')
+  }
+  async function upload(file: File, id?: string) {
+    const form = new FormData()
+    form.set('file', file)
+    if (id) form.set('id', id)
+    const result = await api('upload', form)
+    await refresh()
+    return result
+  }
+  const manage = (b: any) =>
+    run(async () => {
+      await api('manage', b)
+      await refresh()
+      notify('Updated')
+    })
+  const menu = nav.filter((x) => !x[3] || admin)
+  const matches = (x: string) => x.toLowerCase().includes(query.toLowerCase())
+  const button = (name: string, fn: any, Icon: any) => (
+    <button key={name} className="quick" onClick={fn}>
+      <Icon />
+      {name}
+      <ChevronRight />
+    </button>
+  )
+  const content =
+    view === 'Dashboard' ? (
+      <Dashboard />
+    ) : actions[view] || model[view] ? (
+      <Library view={view} key={view} />
+    ) : ['Menus & footer', 'Site settings', 'Global styles'].includes(view) ? (
+      <Settings key={view + ws.settings?.version} view={view} />
+    ) : view === 'Search & SEO' ? (
+      <SearchPanel />
+    ) : (
+      <Tools key={view} view={view} />
+    )
+  return (
+    <UI.Provider
+      value={{
+        ws,
+        admin,
+        go,
+        open,
+        create,
+        run,
+        busy,
+        mutate,
+        edit: R,
+        duplicate: (r: any) => open(r, true),
+        upload,
+        refresh,
+        notify,
+        manage,
+        setDirty,
+      }}
+    >
+      <div className={'studio ' + (dark ? 'night ' : '') + (mobile ? 'drawer ' : '') + (slim ? 'slim ' : '')}>
+        {doc ? (
+          <Builder
+            initial={doc}
+            close={() => {
+              D(null)
+              Err('')
+              go('Pages')
+            }}
+          />
+        ) : (
+          <>
+            {mobile && <button className="scrim" aria-label="Close menu" onClick={() => O(false)} />}
+            <aside className="rail">
+              <button className="wordmark" onClick={() => go('Dashboard')}>
+                <span>
+                  <Layers />
+                </span>
+                Siam Studio
+              </button>
+              <a className="site" href="/" target="_blank">
+                <Globe />
+                siamsamin.com
+                <ArrowUpRight />
+              </a>
+              <nav>
+                {menu.map(([group, name, Icon]) => (
+                  <div key={name}>
+                    {group && <small>{group}</small>}
+                    <button
+                      title={name}
+                      aria-current={view === name ? 'page' : undefined}
+                      onClick={() => go(name)}
+                    >
+                      <Icon />
+                      <span>{name}</span>
+                      {name === 'Pages' && <em>{ws.pages.length}</em>}
+                      {name === 'Inquiries' && !!ws.leads.filter((x: any) => !x.data.read).length && (
+                        <em>{ws.leads.filter((x: any) => !x.data.read).length}</em>
+                      )}
+                    </button>
+                  </div>
+                ))}
+              </nav>
+              <div className="account">
+                <a href="/admin/profile" title="My profile">
+                  <span className="avatar">{ws.user.email.slice(0, 2).toUpperCase()}</span>
+                  <span>
+                    My profile<small>{admin ? 'Administrator' : 'Editor'}</small>
+                  </span>
+                </a>
+                <button
+                  onClick={() => {
+                    if (leave())
+                      run(async () => {
+                        await api('logout', {})
+                        location.replace('/admin')
+                      })
+                  }}
+                  title="Sign out"
+                >
+                  <LogOut />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            </aside>
+            <div className="workspace">
+              <div className="top">
+                <button className="compact" title="Menu" onClick={() => O(!mobile)}>
+                  <Menu />
+                </button>
+                <button className="expand" title="Toggle sidebar" onClick={() => S(!slim)}>
+                  <PanelLeft />
+                </button>
+                <div className="crumb">
+                  Studio <ChevronRight />
+                  <b>{view}</b>
+                </div>
+                <button
+                  className="searchbar"
+                  title="Search"
+                  onClick={() => {
+                    M('search')
+                    Q('')
+                  }}
+                >
+                  <Search />
+                  <span>Find pages or tools</span>
+                  <kbd>Ctrl K</kbd>
+                </button>
+                <button
+                  title="Change theme"
+                  onClick={() => {
+                    T(!dark)
+                    localStorage.setItem('studio-theme', dark ? 'light' : 'dark')
+                  }}
+                >
+                  {dark ? <Sun /> : <Moon />}
+                </button>
+                <button className="primary" onClick={() => M('create')}>
+                  <Plus />
+                  Create
+                </button>
+              </div>
+              <main>{content}</main>
+            </div>
+            {row && <RecordForm row={row} close={() => R(null)} />}
+            {modal && (
+              <Modal title={modal === 'search' ? 'Search Studio' : 'Create content'} close={() => M('')}>
+                <div className="pad">
+                  {modal === 'search' ? (
+                    <>
+                      <input
+                        autoFocus
+                        placeholder="Search pages and tools"
+                        value={query}
+                        onChange={(e) => Q(e.target.value)}
+                      />
+                      {ws.pages
+                        .filter((r: any) => matches(r.data.title + ' ' + r.data.slug))
+                        .map((r: any) =>
+                          button('/' + r.data.slug + ' · ' + r.data.title, () => open(r), FileText),
+                        )}
+                      {menu.filter((x) => matches(x[1])).map((x) => button(x[1], () => go(x[1]), x[2]))}
+                    </>
+                  ) : (
+                    <>
+                      {Object.entries(labels).map(([key, label]) =>
+                        button(String(label), () => create(key), FileText),
+                      )}
+                      {button(
+                        'Project',
+                        () => {
+                          M('')
+                          R({ kind: 'projects', data: blank('projects') })
+                        },
+                        Layers,
+                      )}
+                      {button('Upload media', () => go('Media library'), Images)}
+                    </>
+                  )}
+                </div>
+              </Modal>
+            )}
+          </>
+        )}
+        {busy && <div className="busy" />}
+        {(error || msg) && (
+          <button
+            className={'toast ' + (error ? 'err' : '')}
+            role="status"
+            onClick={() => {
+              Err('')
+              N('')
+            }}
+          >
+            {error || msg}
+            <X />
+          </button>
+        )}
+      </div>
+    </UI.Provider>
+  )
 }

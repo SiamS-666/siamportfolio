@@ -22,6 +22,21 @@ export function template(name:string,page?:any){
    try{data.collections[key]=literal(expr)}catch{continue}
    if(page?.collections[key]?.length)code=code.slice(0,start)+js(page.collections[key])+code.slice(expr.end)
   }
+  // The original scripts assume every optional section is mounted.
+  // Keep shared navigation and contact controls usable when a section is removed.
+  if(name==='index.html'&&code.includes('function generateAi(')){
+   code=code.replace('if(el.getBoundingClientRect().top<=point)','if(el&&el.getBoundingClientRect().top<=point)')
+    .replace("let brandDelay;","")
+    .replace("$('#labForm').onsubmit","let brandDelay; if($('#labForm')){ $('#labForm').onsubmit")
+    .replace(/^generateAi\(false\);/m,'generateAi(false); }')
+    .replace("$('#openStudies').onclick", "if($('#openStudies')&&detailButtons.length)$('#openStudies').onclick")
+    .replaceAll(/(\$\('#(?:prevReview|nextReview|slides)'\))\.addEventListener/g,'$1?.addEventListener')
+  }
+  if(name==='about/index.html'){
+   code=code.replace("bd();setInterval(bd,15000)","if($('#bdtime')){bd();setInterval(bd,15000)}")
+    .replace("const canvas=$('.terrain canvas')","if(!$('.terrain canvas'))return;const canvas=$('.terrain canvas')")
+    .replace("value=Number(label.match(/[\\d.]+/)[0])","value=Number(label.match(/[\\d.]+/)?.[0]||0)")
+  }
   $(node).text(code)
  })
  const prefix='/static/'+(data.slug?data.slug+'/':'')

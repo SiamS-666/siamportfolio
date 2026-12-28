@@ -1,3 +1,4 @@
+import {workspace,documentFor,writeDocument,manage} from '../../../../lib/studio'
 import {initialize} from '../../../../lib/bootstrap'
 import {NextRequest,NextResponse} from 'next/server'
 import {revalidatePath} from 'next/cache'
@@ -48,6 +49,8 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
  }
  const user=await actor(r),admin=user.role==='ADMIN'
  if(!post){
+  if(action==='workspace')return ok(await workspace(user))
+  if(action==='document')return ok(await documentFor(q.get('id')||''))
   if(action==='overview'&&isMySQL())return ok({user,counts:await rows(sql`
    select kind,count(*) as total,
     sum(case when json_unquote(json_extract(data,'$.status'))='DRAFT' then 1 else 0 end) as drafts,
@@ -79,7 +82,12 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
   return missing()
  }
  let result:any
- if(action==='upload'){
+ if(action==='document'){
+  const b=await r.json()
+  result=await writeDocument(user,b,r)
+  if(b.intent==='preview')return ok(result)
+ }else if(action==='manage')result=await manage(user,await r.json())
+ else if(action==='upload'){
   await limit('upload:'+user.email,30)
   const f=await r.formData(),file=f.get('file'),id=f.get('id')
   requireOK(file instanceof File&&file.size<=8000000)
@@ -99,7 +107,7 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
     if(m.kind==='site_settings'){const old=await one(sql`select id from records where kind='site_settings'`,t);if(old)m.id=old.id}
     await change(t,user,m,true)
    }
-   for(const v of b.revisions)await t.execute(sql`insert into content_revisions values(${v.id},${v.entity_id},${v.kind},${json(schemas[v.kind].parse(v.data))},${v.version},${isMySQL()?new Date(v.created_at):v.created_at}) ${isMySQL()?sql`on duplicate key update id=id`:sql`on conflict do nothing`}`)
+   for(const v of b.revisions)await t.execute(sql`insert into content_revisions values(${v.id},${v.entity_id},${v.kind},${json((v.kind==='pages'?schemas.pages.extend({snapshot:z.array(schemas.sections).optional()}):schemas[v.kind]).parse(v.data))},${v.version},${isMySQL()?new Date(v.created_at):v.created_at}) ${isMySQL()?sql`on duplicate key update id=id`:sql`on conflict do nothing`}`)
   });result={imported:b.records.length}
  }else if(action==='cleanup'){
   requireOK(admin,403)

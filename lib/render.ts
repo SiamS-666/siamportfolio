@@ -10,6 +10,11 @@ import {readFile} from 'node:fs/promises'
 import {extname} from 'node:path'
 const esc=(s:any)=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const a=(v:any)=>'<a href="'+esc(safe(v.url))+'">'+esc(v.label)+'</a>'
+const preferred=(base:string,d:any)=>{
+ const own=base+'/'+d.slug
+ const url=d.seo.canonical||own
+ return url===own+'/'?own:url
+}
 const uid=/^[a-f0-9-]{36}$/i
 const image=(s:string)=>uid.test(s)?'/media/'+s:safe(s)
 const send=(v:string,type='text/html',preview=false)=>new Response(v,{headers:{'Content-Type':type+'; charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...(preview||process.env.INDEXABLE!=='true'?{'X-Robots-Tag':'noindex,nofollow'}:{})}})
@@ -17,12 +22,12 @@ const missing=()=>new Response('Not found',{status:404})
 const js=(v:any)=>JSON.stringify(v).replaceAll('<','\\u003c')
 function custom(b:any,projects:any[]){
  const cards=b.type==='projects'?projects.map(p=>({title:p.title,body:p.summary,url:'/'+p.slug,image:p.gallery[0]})):b.items
- return '<section class="cms '+b.theme+'"><h2>'+esc(b.title)+'</h2>'+cards.filter((i:any)=>!i.hidden).map((i:any)=>{
- const body=(i.image?'<img alt="" src="'+esc(image(i.image))+'">':'')+'<p>'+esc(i.body)+'</p>'+(i.url?a({url:i.url,label:'Learn more'}):'')
+ return '<section class="cms '+b.theme+'"><h2>'+esc(b.title)+'</h2><div class="studio-columns">'+cards.filter((i:any)=>!i.hidden).map((i:any)=>{
+ const body=(i.image?'<img alt="" src="'+esc(image(i.image))+'">':'')+'<p>'+esc(i.body)+'</p>'+(i.url?a({url:i.url,label:i.button||'Learn more'}).replace('<a ','<a class="studio-button" '):'')
  return b.type==='faq'?'<details><summary>'+esc(i.title)+'</summary>'+body+'</details>':'<article><h3>'+esc(i.title)+'</h3>'+body+'</article>'
- }).join('')+sanitize(b.html,{allowedTags:['p','h2','h3','ul','ol','li','strong','em','a','br','blockquote'],allowedAttributes:{a:['href']},allowedSchemes:['https','http','mailto']})+'</section>'
+ }).join('')+'</div>'+sanitize(b.html,{allowedTags:['p','h2','h3','ul','ol','li','strong','em','a','br','blockquote'],allowedAttributes:{a:['href']},allowedSchemes:['https','http','mailto']})+'</section>'
 }
-export async function serve(req:Request,slug:string){
+export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,blocks:any[]}){
  const u=new URL(req.url)
  if(slug.startsWith('static/')){
   const n=slug.slice(7),mime:any={'.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.webp':'image/webp','.png':'image/png'}
@@ -39,7 +44,7 @@ export async function serve(req:Request,slug:string){
  const settings=(await one(sql`select data from records where kind='site_settings'`))?.data
  if(!settings)return missingPage()
  const base=new URL(settings.domain).origin,preview=slug==='preview'
- if(preview){
+ if(preview&&!canvas){
   slug=u.searchParams.get('slug')||''
   const exp=u.searchParams.get('exp')||''
   if(!(Number(exp)>Date.now())||sign(slug,exp)!==u.searchParams.get('token'))return missingPage()
@@ -48,16 +53,16 @@ export async function serve(req:Request,slug:string){
  if(slug==='robots.txt')return send(process.env.INDEXABLE==='true'?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /preview\nSitemap: '+base+'/sitemap.xml':'User-agent: *\nDisallow: /','text/plain')
  if(slug==='sitemap.xml'){
   const list=await rows(sql`select data from records where kind in ('pages','projects')`)
-  return send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+list.filter(r=>publicRecord(r.data)&&!r.data.seo.robots.includes('noindex')).map(r=>'<url><loc>'+esc(r.data.seo.canonical||base+'/'+r.data.slug)+'</loc></url>').join('')+'</urlset>','application/xml')
+  return send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+list.filter(r=>publicRecord(r.data)&&!r.data.seo.robots.includes('noindex')).map(r=>'<url><loc>'+esc(preferred(base,r.data))+'</loc></url>').join('')+'</urlset>','application/xml')
  }
- const rec=await one(sql`select * from records where slug=${slug}`)
+ const rec=canvas?{...canvas,kind:'pages'}:await one(sql`select * from records where slug=${slug}`)
  if(!rec){
   const red=await one(sql`select data from redirects join records on target=id where redirects.slug=${slug}`)
   return red&&publicRecord(red.data)?Response.redirect(base+'/'+red.data.slug,308):missingPage()
  }
  const d=rec.data
  if(!preview&&!publicRecord(d))return missingPage()
- const blocks=(await rows(sql`select data from page_sections s join records r on s.id=r.id where page_id=${rec.id} order by sort_order,s.id`)).map(r=>r.data).filter(b=>b.visible&&!b.archived)
+ const blocks=(canvas?.blocks|| (await rows(sql`select data from page_sections s join records r on s.id=r.id where page_id=${rec.id} order by sort_order,s.id`)).map(r=>r.data)).filter(b=>b.visible&&!b.archived)
  const tpl=d.template?template(d.template,d):null
  const $=tpl?.$||load('<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main><h1></h1><div id="cms-slot"></div></main></body></html>')
  if(!tpl)$('h1').text(d.title)
@@ -68,25 +73,105 @@ export async function serve(req:Request,slug:string){
  for(const b of blocks){
   if(b.type==='original'&&tpl){
    const node=tpl.clone(b)
+   if(!node)continue
    if(node){if(seen.has(b.source))node.removeAttr('id').find('[id]').removeAttr('id');seen.add(b.source);node.addClass(b.theme);$('#cms-slot').before(node)}
   }else $('#cms-slot').before(custom(b,projects))
+  const node=$('#cms-slot').prev(),style=b.design||{}
+  if(canvas)node.attr('data-studio-section',String(canvas.blocks.indexOf(b)))
+  if(style.bg)node.css('background',style.bg)
+  if(style.text)node.css('color',style.text)
+  if(style.align)node.css('text-align',style.align)
+  if(style.space!==undefined)node.css('padding-block',style.space+'px')
+  if(style.columns)node.css('--cols',String(style.columns))
+  if(style.hideMobile)node.addClass('studio-hide-mobile')
+  if(style.hideDesktop)node.addClass('studio-hide-desktop')
  }
  $('#cms-slot').remove()
- if(settings.nav.length)$('#navlinks').html(settings.nav.map((l:any)=>'<li>'+a(l)+l.children.map(a).join(' ')+'</li>').join('')) 
- if(!$('#navlinks').length)$('body').prepend('<nav class="cms">'+settings.nav.map(a).join(' ')+'</nav>')
+ const links=settings.nav.length||settings.footer.length||settings.social.length||d.format==='blog'?await rows(sql`select id,data from records where kind in ('pages','projects')`):[]
+ const available=links.filter(r=>publicRecord(r.data))
+ const resolve=(v:any)=>{
+  if(!v.pageId)return v
+  const record=available.find(r=>r.id===v.pageId)
+  return record?{...v,url:'/'+record.data.slug}:null
+ }
+ const nav=settings.nav.map(resolve).filter(Boolean)
+ const navHTML=nav.map((l:any)=>{
+  const children=l.children.map(resolve).filter(Boolean)
+  return '<li>'+a(l).replace('<a ','<a class="navlink" ')+(children.length?'<details class="studio-sub"><summary aria-label="Show submenu">⌄</summary><div>'+children.map(a).join('')+'</div></details>':'')+'</li>'
+ }).join('')
+ if(settings.nav.length)$('#navlinks').html(navHTML).addClass('studio-nav')
+ if(!$('#navlinks').length){
+  $('body').prepend('<header class="studio-bar"><a class="brand" href="/">'+esc(settings.title)+'</a><ul id="navlinks">'+(settings.nav.length?navHTML:'<li><a href="/">Home</a></li><li><a href="/services">Services</a></li><li><a href="/contact">Contact</a></li>')+'</ul></header>')
+ }
  if(settings.logo)$('.brand').first().html('<img width="48" alt="'+esc(settings.title)+'" src="'+esc(image(settings.logo))+'">')
- if(settings.footer.length||settings.social.length)$('body').append('<footer class="cms">'+settings.footer.map((f:any)=>'<h3>'+esc(f.label)+'</h3>'+f.links.map(a).join(' ')).join('')+settings.social.map(a).join(' ')+'</footer>')
+ if(settings.footer.length||settings.social.length){
+  const columns=settings.footer.map((f:any)=>'<div class="foot-col"><h3>'+esc(f.label)+'</h3>'+f.links.map(resolve).filter(Boolean).map(a).join(' ')+'</div>').join('')
+  const social=settings.social.map(resolve).filter(Boolean).map(a).join(' ')
+  if($('footer .foot-grid').length){
+   // Retain the original clock, palette, replay and accessibility controls.
+   if(columns){
+    $('footer .foot-grid > .foot-col:not(.networks)').remove()
+    $('footer .foot-grid > :first-child').after(columns)
+   }
+   if(settings.social.length)$('#socials').html('<h3>Connect with me</h3>'+social)
+  }else $('body').append('<footer class="studio-foot">'+columns+'<div>'+social+'</div></footer>')
+ }else if(!tpl)$('body').append('<footer class="studio-foot">'+esc(settings.title)+' · <a href="/contact">Contact</a></footer>')
+ if(!tpl){
+  if(d.cover)$('h1').after('<img class="studio-cover" alt="" src="'+esc(image(d.cover))+'">')
+  if(d.author)$('h1').after('<p>By '+esc(d.author)+'</p>')
+  if(d.format==='blog'){
+   const posts=available.filter(x=>x.data.format==='post').sort((a,b)=>b.data.publishAt.localeCompare(a.data.publishAt))
+   $('main').append(posts.map(({data:p})=>'<article class="cms"><h2>'+a({url:'/'+p.slug,label:p.title})+'</h2><p>'+esc(p.excerpt||p.seo.description)+'</p></article>').join(''))
+  }
+ }
+ const appearance=settings.appearance||{}
+ const shared=`<style>
+ .studio-bar,.studio-foot{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:20px;padding:24px 6%;font:16px system-ui}
+ .studio-bar ul,.studio-foot div{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:0;margin:0;list-style:none}
+ .studio-bar .brand{font-weight:bold}.studio-bar a,.studio-foot a{color:inherit;text-decoration:none}
+ .studio-foot{background:#103f38;color:white}
+ .studio-cover{width:100%;max-height:520px;object-fit:cover;border-radius:18px}
+ .studio-nav>li{display:flex;align-items:center;justify-content:space-between}
+ .studio-sub{display:inline-block;position:relative;vertical-align:middle}
+ .studio-sub summary{cursor:pointer;list-style:none;padding:6px}
+ .studio-sub div{position:absolute;z-index:90;background:white;color:#153c37;box-shadow:0 5px 28px #0002;padding:12px;min-width:175px;right:0;border-radius:12px}
+ .studio-sub a{display:block;padding:7px;color:inherit}
+ .cms article>img{max-height:440px;object-fit:cover;border-radius:12px}
+ .cms article{overflow-wrap:anywhere}.cms h3:empty,.cms p:empty{display:none}.cms p{white-space:pre-wrap}.cms details{padding:16px 0;border-bottom:1px solid #81999355}.cms summary{cursor:pointer;font-weight:bold}
+ .cms .studio-button{display:inline-block;padding:11px 20px;border-radius:30px;background:var(--accent,#175f51);color:white;text-decoration:none}
+ .studio-columns{display:grid;gap:18px;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr))}
+ @media(max-width:700px){.studio-columns{grid-template-columns:1fr}.studio-hide-mobile{display:none!important}}
+ @media(min-width:701px){.studio-hide-desktop{display:none!important}}
+ ${!tpl?'body{margin:0;background:#f8faf8;color:#142f2a;font:17px/1.6 system-ui}body>main{min-height:65vh}main>h1{font-size:clamp(34px,6vw,68px);letter-spacing:-.05em;line-height:1.1}.cms{padding:24px 0}.cms.dark,.cms.accent,.cms.light{padding:30px;border-radius:18px}.cms h2{font-size:1.8em;letter-spacing:-.04em;line-height:1.2}.cms article{min-width:0}':''}
+ ${appearance.accent?'body{--accent:'+appearance.accent+'!important} .cms a:not(.studio-button),.accent:not(.cms){color:'+appearance.accent+'!important}':''}
+ ${appearance.background?'body{background:'+appearance.background+'!important}':''}
+ ${appearance.ink?'body{color:'+appearance.ink+'!important}':''}
+ ${appearance.width?'.wrap,.container,body>main:not(#main),.cms{max-width:'+appearance.width+'px!important}':''}
+ ${appearance.radius!==undefined?'.btn,.studio-button,.cmsSend{border-radius:'+appearance.radius+'px!important}':''}
+ ${appearance.font?'body,main,h1,h2,h3,.cms{font-family:'+appearance.font+'!important}':''}
+ </style>`
  const media=await rows(sql`select id,data from records where kind='media'`)
  $('img').each((_,el)=>{const m=media.find(m=>'/media/'+m.id===$(el).attr('src'))?.data;if(m)$(el).attr('alt',m.alt).attr('style','object-position:'+m.x*100+'% '+m.y*100+'%')})
- const seo=d.seo,canonical=seo.canonical||base+'/'+slug,title=seo.title||d.title
+ const seo=d.seo,canonical=preferred(base,d),title=seo.title||d.title
  $('title,link[rel=canonical],meta[name=description],meta[name=robots],meta[property^="og:"],meta[name^="twitter:"],script[type="application/ld+json"]').remove()
  const graph=[seo.schema,seo.person&&{'@context':'https://schema.org','@type':'Person',name:seo.person,url:canonical},seo.faq.length&&{'@context':'https://schema.org','@type':'FAQPage',mainEntity:seo.faq.map((f:any)=>({'@type':'Question',name:f.question,acceptedAnswer:{'@type':'Answer',text:f.answer}}))},(rec.kind==='projects'||seo.answer)&&{'@context':'https://schema.org','@type':'CreativeWork',name:title,description:seo.answer||d.summary,spatialCoverage:seo.location,url:canonical}].filter(Boolean)
- const og=seo.image?new URL(image(seo.image),base).href:''
+ let og=''
+ if(seo.image){try{og=new URL(image(seo.image),base).href}catch{}}
  $('head').append('<title>'+esc(title)+'</title><link rel="canonical" href="'+esc(canonical)+'">'+Object.entries({description:seo.description,robots:preview?'noindex':seo.robots,'og:type':rec.kind==='projects'?'article':'website','og:title':title,'og:url':canonical,'og:description':seo.description,'og:image':og,'twitter:card':'summary_large_image','twitter:image':og,'og:site_name':settings.title}).map(([k,v])=>'<meta '+(k.startsWith('og:')?'property':'name')+'="'+k+'" content="'+esc(v)+'">').join('')+'<script type="application/ld+json">'+js(graph)+'</script>')
  if(settings.favicon){$('link[rel=icon]').remove();$('head').append('<link rel="icon" href="'+esc(image(settings.favicon))+'">')}
  if(settings.analytics&&!preview&&process.env.INDEXABLE==='true')$('head').append('<script async src="https://www.googletagmanager.com/gtag/js?id='+settings.analytics+'"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config",'+js(settings.analytics)+')</script>')
- $('head').append('<style>.cms,body>main:not(#main){max-width:1170px;margin:auto;padding:4vw;font:18px/1.6 system-ui}.cms img{max-width:100%}.dark{background:#102f3e;color:white}.light{background:white;color:#102f3e}.accent{background:#d6f77c}.cms a{color:inherit;text-decoration:underline}.cmsSend{padding:12px 18px;background:#007963;color:white;border-radius:20px}</style>')
+ $('head').append('<style>.cms,body>main:not(#main){max-width:1200px;margin:auto;padding:4vw;font:18px/1.6 system-ui}.cms img{max-width:100%}.dark{background:#102f3e;color:white}.light{background:white;color:#102f3e}.accent{background:#d6f77c}.cms a{color:inherit;text-decoration:underline}.cmsSend{padding:12px 18px;background:#007963;color:white;border-radius:20px}</style>')
+ $('head').append(shared)
  $('form#brief,form#project').append('<input hidden name="trap" tabindex="-1" autocomplete="off"><p>Send to Siam stores your details for a response.</p><button type="button" class="cmsSend">Send to Siam</button><output aria-live="polite"></output>')
- $('body').append('<script>document.querySelectorAll(".cmsSend").forEach(b=>b.onclick=async()=>{const f=b.form;if(!f.reportValidity())return;b.disabled=true;const out=b.nextElementSibling;try{const r=await fetch("/api/cms/inquiry",{method:"POST",headers:{"Content-Type":"application/json","X-CMS":"1"},body:JSON.stringify(Object.fromEntries(new FormData(f)))});if(!r.ok)throw Error();out.textContent="Received. Thank you."}catch{out.textContent="Unable to send. Please use email.";b.disabled=false}})</script>')
+ $('body').append('<script>document.querySelectorAll(".cmsSend").forEach(b=>b.onclick=async()=>{const f=b.form;if(!f.reportValidity())return;b.disabled=true;const out=b.nextElementSibling;try{const r=await fetch("/api/cms/inquiry",{method:"POST",headers:{"Content-Type":"application/json","X-CMS":"1"},body:JSON.stringify(Object.fromEntries([...new Set(new FormData(f).keys())].map(k=>[k,new FormData(f).getAll(k).join(", ")])))});if(!r.ok)throw Error();out.textContent="Received. Thank you."}catch{out.textContent="Unable to send. Please use email.";b.disabled=false}})</script>')
+ if(canvas){
+  $('script,iframe,object,embed,base,meta[http-equiv],.intro').remove()
+  $('body').addClass('ready no-motion')
+  $('.reveal').addClass('in')
+  $('body').append(`<style>[data-studio-section]{cursor:pointer}.studio-focus{outline:3px solid #228371!important;outline-offset:-3px}*{animation:none!important;transition:none!important}.reveal{opacity:1!important;transform:none!important}</style><script>
+  document.addEventListener('click',e=>{e.preventDefault();const n=e.target.closest('[data-studio-section]');if(n)parent.postMessage({selectBlock:Number(n.dataset.studioSection)},'*')},true)
+  window.addEventListener('message',e=>{if(e.source!==parent)return;for(const n of document.querySelectorAll('[data-studio-section]')){const chosen=Number(n.dataset.studioSection)===e.data.focusBlock;n.classList.toggle('studio-focus',chosen);if(chosen)n.scrollIntoView({block:'nearest'})}})
+  </script>`)
+ }
  return send($.html(),undefined,preview)
 }

@@ -9,18 +9,22 @@ export const seo=z.strictObject({title:str,description:str,canonical:z.union([z.
 export const emptySEO={title:'',description:'',canonical:'',image:'',robots:'index,follow',schema:null,faq:[],person:'',answer:'',location:''}
 const common={title,order:z.number().int().min(-1000000).max(1000000).default(0),archived:z.boolean().default(false)}
 const publication={...common,slug,status:z.enum(['DRAFT','PUBLISHED','ARCHIVED']),publishAt:z.union([z.literal(''),z.iso.datetime({offset:true})]),seo}
-const item=z.strictObject({title:str,body:str,url:href,image:str,hidden:z.boolean().optional()})
+const color=z.string().regex(/^#[a-fA-F0-9]{6}$/)
+const design=z.strictObject({bg:color.optional(),text:color.optional(),align:z.enum(['left','center','right']).optional(),space:z.number().int().min(0).max(180).optional(),columns:z.number().int().min(1).max(4).optional(),hideMobile:z.boolean().optional(),hideDesktop:z.boolean().optional()})
+const item=z.strictObject({button:str.optional(),title:str,body:str,url:href,image:str,hidden:z.boolean().optional()})
 export const types=['hero','about','experience','projects','services','metrics','testimonials','faq','cta','custom_html','original'] as const
-const block=z.strictObject({...common,page:id,type:z.enum(types),groups:z.record(z.string(),z.array(z.strictObject({slot:z.number().int().min(0),hidden:z.boolean(),fields:z.record(z.string(),str)})).max(100)).default({}),visible:z.boolean(),theme:z.enum(['default','light','dark','accent']),source:str,fields:z.record(z.string(),str),items:z.array(item).max(250),html:z.string().max(100000)})
-const link=z.strictObject({label:title,url:href})
+const block=z.strictObject({...common,design:design.optional(),page:id,type:z.enum(types),groups:z.record(z.string(),z.array(z.strictObject({slot:z.number().int().min(0),hidden:z.boolean(),fields:z.record(z.string(),str)})).max(100)).default({}),visible:z.boolean(),theme:z.enum(['default','light','dark','accent']),source:str,fields:z.record(z.string(),str),items:z.array(item).max(250),html:z.string().max(100000)})
+const link=z.strictObject({label:title,url:href,pageId:id.optional()})
+
+const pageData=z.strictObject({...publication,format:z.enum(["page","post","service","case","blog"]).optional(),author:str.optional(),cover:str.optional(),excerpt:str.optional(),keywords:str.optional(),template:str,fields:z.record(z.string(),str),collections:z.partialRecord(z.enum(['reviews','notes','highlights','themes']),z.array(z.array(z.union([str,z.array(str)])))).default({})})
 export const schemas={
- pages:z.strictObject({...publication,template:str,fields:z.record(z.string(),str),collections:z.partialRecord(z.enum(['reviews','notes','highlights','themes']),z.array(z.array(z.union([str,z.array(str)])))).default({})}),
+ pages:pageData.extend({working:z.object({page:pageData,blocks:z.array(block).max(120)}).optional()}),
  sections:block.superRefine((b,c)=>{if(b.type==='original'&&!b.source)c.addIssue({code:'custom',message:'Original block requires source'});if(b.type==='faq'&&b.items.some(i=>!i.title||!i.body))c.addIssue({code:'custom',message:'FAQ requires question and answer'});if(b.type==='custom_html'&&!b.html)c.addIssue({code:'custom',message:'HTML required'})}),
  projects:z.strictObject({...publication,slug:slug.min(1),summary:str,challenge:str,solution:str,outcome:str,tags:z.array(str),gallery:z.array(id),categories:z.array(id),live:href,repo:href,featured:z.boolean()}),
  categories:z.strictObject({...common,slug:slug.min(1)}),
  media:z.strictObject({...common,key:z.string().regex(/^[a-f0-9-]+\.webp$/),size:z.number().int().positive(),width:z.number().int().positive(),height:z.number().int().positive(),alt:str,x:z.number().min(0).max(1),y:z.number().min(0).max(1),mime:z.literal('image/webp'),createdAt:str}),
- inquiries:z.strictObject({...common,email:z.email(),message:str,read:z.boolean(),details:z.record(z.string(),str)}),
- site_settings:z.strictObject({...common,domain:z.httpUrl(),maintenance:z.boolean(),logo:str,favicon:str,analytics:z.string().regex(/^(G-[A-Z0-9]+)?$/),nav:z.array(link.extend({children:z.array(link)})),footer:z.array(z.strictObject({label:title,links:z.array(link)})),social:z.array(link)})
+ inquiries:z.strictObject({...common,stage:z.enum(['New','Contacted','Qualified','Won','Closed']).optional(),notes:str.optional(),email:z.email(),message:str,read:z.boolean(),details:z.record(z.string(),str)}),
+ site_settings:z.strictObject({...common,appearance:z.strictObject({accent:color.optional(),background:color.optional(),ink:color.optional(),width:z.number().int().min(760).max(1600).optional(),radius:z.number().int().min(0).max(70).optional(),font:z.enum(['system-ui','Georgia','Arial']).optional()}).optional(),domain:z.httpUrl(),maintenance:z.boolean(),logo:str,favicon:str,analytics:z.string().regex(/^(G-[A-Z0-9]+)?$/),nav:z.array(link.extend({children:z.array(link)})),footer:z.array(z.strictObject({label:title,links:z.array(link)})),social:z.array(link)})
 }
 export function allowed(role:string,k:Kind,d:any,old?:any){
  return role==='ADMIN'||role==='EDITOR'&&['sections','pages','categories','projects','media'].includes(k)&&(!d?.status||d.status==='DRAFT')&&(!old?.status||old.status==='DRAFT')
