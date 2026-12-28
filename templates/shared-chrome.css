@@ -170,15 +170,13 @@
 .site-footer .foot-bottom button{font:12px DM,Arial,sans-serif}
 .site-footer .footer-name{font-size:min(16.2vw,215px)}
 .site-footer .footer-name:after{content:"SIAM SAMIN."}
-.site-crumbs{width:100%;max-width:100%;margin:0 0 28px;padding:0;color:var(--muted);font:13px/1.5 DM,Arial,sans-serif;text-align:left;grid-column:1}
-.site-crumbs+ .kicker{margin-top:0}
-.site-crumbs ol{list-style:none;margin:0;padding:0;display:flex;align-items:center;flex-wrap:wrap;gap:7px}
-.site-crumbs li{display:inline-flex;align-items:center;gap:7px;min-width:0}
-.site-crumbs li:last-child{flex:0 1 auto}
+.site-crumbs{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px;width:100%;max-width:100%;margin:0 0 35px;padding:0;color:var(--muted);font:13px/1.5 DM,Arial,sans-serif;text-align:left;grid-column:1}
+.site-crumbs+.kicker{margin-top:0}
+@media(max-width:1000px){.site-crumbs{margin-bottom:23px}}
 .site-crumbs a{color:var(--muted);text-decoration:none;white-space:nowrap}
 .site-crumbs a:is(:hover,:focus-visible){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
-.site-crumbs [aria-current=page]{color:var(--ink);font-weight:700;overflow-wrap:anywhere}
-.site-crumbs svg{flex:none;color:var(--accent);width:12px;height:12px}
+.site-crumbs [aria-current=page]{min-width:0;color:var(--ink);font-weight:700;overflow-wrap:anywhere}
+.site-crumbs svg{flex:none;color:var(--accent);width:14px;height:14px}
 @media(min-width:1001px) and (max-width:1130px){.site-header .nav{gap:8px}.site-header .navlink,.site-header .navdrop{padding:10px}.site-header .navlinks{gap:0}}
 @media(min-width:1001px){.site-header #aboutMenu.drop{left:auto;right:-12px}}
 @media(max-width:1000px){.site-header.header{height:78px;padding-top:10px}.site-header .nav{gap:8px}.site-header .navlinks{margin:0;gap:3px}.site-header .nav .drop{position:static;width:100%;max-height:none;overflow:visible;box-shadow:none;margin:7px auto;padding:8px}.site-header .navlink,.site-header .navdrop{font-size:15px}.site-header .palette{margin-left:auto}.site-header .menu-social{justify-content:flex-start;gap:9px}}

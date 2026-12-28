@@ -24,7 +24,7 @@ export function breadcrumb($:CheerioAPI,base:string,d:any){
  const label=short[d.slug]||$('main h1').first().text().trim()||d.title
  const crumbs=[{name:'Home',path:'/'},...(parent?[{name:short[parent],path:'/'+parent}]:[]),{name:label,path:'/'+d.slug}]
  const chevron='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>'
- const html='<nav class="site-crumbs" aria-label="Breadcrumb"><ol>'+crumbs.map((c,i)=>'<li>'+(i?chevron:'')+(i===crumbs.length-1?'<span aria-current="page">'+escape(c.name)+'</span>':'<a href="'+escape(c.path)+'">'+escape(c.name)+'</a>')+'</li>').join('')+'</ol></nav>'
+ const html='<nav class="site-crumbs" aria-label="Breadcrumb">'+crumbs.map((c,i)=>(i?chevron:'')+(i===crumbs.length-1?'<span aria-current="page">'+escape(c.name)+'</span>':'<a href="'+escape(c.path)+'">'+escape(c.name)+'</a>')).join('')+'</nav>'
  // Place the trail in the heading's own content column, not in a separate band.
  const heading=$('main h1').first(), kicker=heading.prevAll('.kicker,.tag').first()
  const anchor=kicker.length?kicker:heading
