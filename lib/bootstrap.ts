@@ -68,14 +68,22 @@ async function prepare(){
    requireOK(await one(sql`select version from studio_migrations where version='mysql-001' for update`,tx))
   }else await migrate(tx)
   const prior=await one(sql`select preview_key from studio_state where id=true`,tx)
-  if(prior){await seedJournal(tx);return prior.preview_key}
+  if(prior)return prior.preview_key
   if(!await one(sql`select 1 from records limit 1`,tx))await firstImport(tx)
-  await seedJournal(tx)
   const next=randomBytes(32).toString('hex')
   await tx.execute(sql`insert into studio_state(id,preview_key) values(true,${next})`)
   return next
  })
  usePreviewKey(key)
+ // Isolate the optional demo import so an asset failure cannot take the portfolio offline.
+ try {
+  await db.transaction(async tx=>{
+   requireOK(await one(sql`select id from studio_state where id=true for update`,tx))
+   await seedJournal(tx)
+  })
+ } catch {
+  console.error('Blog import rolled back. Check article templates, media and database permissions before restart.')
+ }
 }
 const state=globalThis as typeof globalThis & {studioReady?:Promise<void>,studioRetry?:number}
 export function initialize(){

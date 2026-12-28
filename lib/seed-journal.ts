@@ -20,7 +20,7 @@ const services: Record<string, string> = {
   'ecommerce-seo': '/services#ecommerce',
 }
 
-// The bootstrap transaction holds the migration lock on both supported databases.
+// The import transaction locks the studio_state row on both supported databases.
 // A second deploy must never overwrite a draft or recreate an archived/deleted post.
 export async function seedJournal(tx: Tx) {
   if (await one(sql`select version from studio_migrations where version='journal-001'`, tx)) return

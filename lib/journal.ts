@@ -4,7 +4,15 @@ import { rows, sql } from './db'
 import { publicRecord } from './model'
 import { safe } from './template'
 
-const file = (name: string) => readFileSync('templates/journal/' + name + '.html', 'utf8')
+// Only the unmodified layout is shared. Each request renders fresh CMS data and filters.
+const layouts = new Map<string, string>()
+function file(name: 'layout' | 'article' | 'archive') {
+  const cached = layouts.get(name)
+  if (cached !== undefined) return cached
+  const html = readFileSync('templates/journal/' + name + '.html', 'utf8')
+  if (process.env.NODE_ENV === 'production') layouts.set(name, html)
+  return html
+}
 const esc = (s: unknown) =>
   String(s ?? '')
     .replaceAll('&', '&amp;')
