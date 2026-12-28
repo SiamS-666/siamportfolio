@@ -1,3 +1,4 @@
+import {servicesMenu} from './services-menu'
 import {journal,outline,blockVisual} from './journal'
 import {missingPage} from './not-found'
 import {load} from 'cheerio'
@@ -124,6 +125,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   return '<li>'+a(l).replace('<a ','<a class="navlink" ')+(children.length?'<details class="studio-sub"><summary aria-label="Show submenu">⌄</summary><div>'+children.map(a).join('')+'</div></details>':'')+'</li>'
  }).join('')
  if(settings.nav.length)$('#navlinks').html(navHTML).addClass('studio-nav')
+ else servicesMenu($)
  if(!$('#navlinks').length){
   $('body').prepend('<header class="studio-bar"><a class="brand" href="/">'+esc(settings.title)+'</a><ul id="navlinks">'+(settings.nav.length?navHTML:'<li><a href="/">Home</a></li><li><a href="/services">Services</a></li><li><a href="/contact">Contact</a></li>')+'</ul></header>')
  }
