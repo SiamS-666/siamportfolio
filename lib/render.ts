@@ -58,6 +58,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  }
  const rec=canvas?{...canvas,kind:'pages'}:await one(sql`select * from records where slug=${slug}`)
  if(!rec){
+  if(slug==='service')return Response.redirect(base+'/services',308)
   const red=await one(sql`select data from redirects join records on target=id where redirects.slug=${slug}`)
   return red&&publicRecord(red.data)?Response.redirect(base+'/'+red.data.slug,308):missingPage()
  }
@@ -89,6 +90,22 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   if(style.hideDesktop)node.addClass('studio-hide-desktop')
  }
  $('#cms-slot').remove()
+ if(d.template==='index.html'){
+  // Bind saved fields before altering the layout. The CMS identifies them by position.
+  const strips=$('main > .ticker, main > .metrics')
+  if($('#home').length)$('#home').after(strips)
+  else strips.remove()
+  const metrics=$('.metrics-grid > .metric')
+  metrics.eq(2).remove()
+  $('.metrics-grid .micro').each((i,el)=>{
+   $(el).text($(el).text().replace(/^\d+/,String(i+1).padStart(2,'0')))
+  })
+  $('#services .head > p').wrap('<div class="section-action"></div>').after(
+   '<a class="btn" href="/service">All services <span class="arrow" aria-hidden="true">→</span></a>')
+  const studies=$('#openStudies')
+  studies.parent().addClass('section-action')
+  studies.replaceWith($('<a class="btn" href="/case-study"></a>').append(studies.contents()))
+ }
  if(blog&&d.format==='post')outline($)
  if(d.slug===''&&$('#insights .head').length){
   const archive=await one(sql`select data from records where slug='blog'`)
@@ -164,7 +181,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  $('head').append('<title>'+esc(title)+'</title><link rel="canonical" href="'+esc(canonical)+'">'+Object.entries({description:seo.description,robots:preview?'noindex':seo.robots,'og:type':rec.kind==='projects'||d.format==='post'?'article':'website','og:title':title,'og:url':canonical,'og:description':seo.description,'og:image':og,'twitter:card':'summary_large_image','twitter:image':og,'og:site_name':settings.title}).map(([k,v])=>'<meta '+(k.startsWith('og:')?'property':'name')+'="'+k+'" content="'+esc(v)+'">').join('')+'<script type="application/ld+json">'+js(graph)+'</script>')
  if(settings.favicon){$('link[rel=icon]').remove();$('head').append('<link rel="icon" href="'+esc(image(settings.favicon))+'">')}
  if(settings.analytics&&!preview&&process.env.INDEXABLE==='true')$('head').append('<script async src="https://www.googletagmanager.com/gtag/js?id='+settings.analytics+'"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config",'+js(settings.analytics)+')</script>')
- $('head').append('<style>.cms,body>main:not(#main){max-width:1200px;margin:auto;padding:4vw;font:18px/1.6 system-ui}.cms img{max-width:100%}.dark{background:#102f3e;color:white}.light{background:white;color:#102f3e}.accent{background:#d6f77c}.cms a{color:inherit;text-decoration:underline}.cmsSend{padding:12px 18px;background:#007963;color:white;border-radius:20px}</style>')
+ $('head').append('<style>.cms,body>main:not(#main){max-width:1200px;margin:auto;padding:4vw;font:18px/1.6 system-ui}.cms img{max-width:100%}.dark{background:#102f3e;color:white}.light{background:white;color:#102f3e}'+(d.template==='index.html'?'main>section.accent, .cms.accent':'.accent')+'{background:#d6f77c}.cms a{color:inherit;text-decoration:underline}.cmsSend{padding:12px 18px;background:#007963;color:white;border-radius:20px}</style>')
  $('head').append(shared)
  $('form#brief,form#project').append('<input hidden name="trap" tabindex="-1" autocomplete="off"><p>Send to Siam stores your details for a response.</p><button type="button" class="cmsSend">Send to Siam</button><output aria-live="polite"></output>')
  $('body').append('<script>document.querySelectorAll(".cmsSend").forEach(b=>b.onclick=async()=>{const f=b.form;if(!f.reportValidity())return;b.disabled=true;const out=b.nextElementSibling;try{const r=await fetch("/api/cms/inquiry",{method:"POST",headers:{"Content-Type":"application/json","X-CMS":"1"},body:JSON.stringify(Object.fromEntries([...new Set(new FormData(f).keys())].map(k=>[k,new FormData(f).getAll(k).join(", ")])))});if(!r.ok)throw Error();out.textContent="Received. Thank you."}catch{out.textContent="Unable to send. Please use email.";b.disabled=false}})</script>')

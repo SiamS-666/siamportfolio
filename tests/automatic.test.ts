@@ -90,3 +90,17 @@ test('blog tags, dated articles, visibility, and edits survive the next deployme
  const published=await documentFor(record.id)
  assert.ok(Date.parse(published.page.publishAt)<=Date.now())
 })
+
+test('homepage strips follow the hero and section links open the archives',async()=>{
+ const {load}=await import('cheerio')
+ const {serve}=await import('../lib/render')
+ await initialize()
+ const req=new Request('https://siamsamin.com/')
+ const $=load(await (await serve(req,'')).text())
+ const metrics=$('#home + .ticker + .metrics .metric')
+ assert.deepEqual(metrics.find('b').toArray().map(n=>$(n).text()),['+220%','+180%','250+','4.2×'])
+ assert.equal($('.ticker').length,1)
+ assert.equal($('#services .head a.btn').attr('href'),'/service')
+ assert.equal($('#proof .head a.btn').attr('href'),'/case-study')
+ assert.equal((await serve(req,'service')).headers.get('location'),'https://siamsamin.com/services')
+})

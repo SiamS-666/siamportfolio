@@ -958,12 +958,11 @@ main .wrap,footer .wrap{width:min(1170px,100% - 2 * var(--pad));max-width:none;p
 .metrics .metric :is(b,p,span){transition:color .25s}
 .metrics .metric:is(:hover,:focus-visible) :is(b,p,span){transform:none;color:var(--accent)}
 @media(min-width:851px){
- .metrics-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .metrics-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
  .metrics .metric+.metric{padding-left:clamp(12px,2.2vw,33px)}
  .metric .micro{letter-spacing:.045em}.metric b{font-size:clamp(41px,4.2vw,57px)}
 }
 @media(min-width:851px) and (max-width:1110px){.metrics .metric+.metric{padding-left:14px}.metric .micro{font-size:9px;letter-spacing:0}.metric p{font-size:12px;gap:4px}}
-@media(max-width:850px){.metric:last-child{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;align-items:center}.metric:last-child b{grid-column:1;grid-row:2;margin-bottom:0}.metric:last-child p{grid-column:2;grid-row:2;padding-left:14px}.metric:last-child .micro{grid-column:1/-1}}
 /* Guided search example */
 #lab #answerText:after{content:"";display:inline-block;width:1.5px;height:1.03em;vertical-align:-.13em;background:var(--accent);margin-left:2px;animation:caret 1.1s step-end infinite}
 @keyframes caret{50%{opacity:0}}
@@ -1029,8 +1028,12 @@ main .wrap,footer .wrap{width:min(1170px,100% - 2 * var(--pad));max-width:none;p
 /* Execution timeline */
 .steps .step{position:relative;isolation:isolate}
 .steps .num{height:36px;width:36px;padding:0;display:grid;place-items:center;border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));background:var(--bg);border-radius:50%;font-weight:700;transition:color .25s,background .25s}
-.step:hover .num,.steps .step:first-child .num{background:var(--accent);color:white}
-.steps .step:not(:last-child):before,.steps .step:not(:last-child):after{content:"";position:absolute;left:17px;top:59px;width:2px;height:calc(100% - 35px);background:var(--line);pointer-events:none}
+#services .head .section-action,#proof .head .section-action{display:grid;gap:14px;width:100%;justify-self:stretch}
+.section-action .btn{justify-self:end}
+#proof .head .section-action p,#services .head .section-action p{margin:0;justify-self:end}
+@media(max-width:900px){#proof .head .section-action p,#services .head .section-action p{justify-self:start}}
+.steps .step.reached .num,.step:hover .num,.steps .step:first-child .num{background:var(--accent);color:white}
+.steps .step:not(:last-child):before,.steps .step:not(:last-child):after{content:"";position:absolute;left:17px;top:var(--line-start,59px);width:2px;height:var(--line-length,calc(100% - 35px));background:var(--line);pointer-events:none}
 .steps .step:not(:last-child):after{background:var(--accent);transform:scaleY(var(--progress,0));transform-origin:top}
 @media(max-width:520px){.steps .step{gap:9px}.steps .step h3{font-size:20px}}
 @media(prefers-reduced-motion:reduce){#lab #answerText:after,.availability .dot{animation:none}}
@@ -1471,13 +1474,20 @@ const navTargets=[['home','Home'],['shift','Home'],['lab','Services'],['services
 const sections=navTargets.map(([id,label])=>[document.getElementById(id),label]);
 const navItems=$$('#navlinks>li>.navlink,#navlinks>li>.navdrop');
 let current='',framePending=false;
-const progressSteps=$$('.steps .step').slice(0,-1);
+const progressSteps=$$('#protocol .steps .step');
 function updateProgress(){
- const positions=progressSteps.map(e=>e.getBoundingClientRect());
- positions.forEach((r,i)=>{
-  const ratio=reduce?1:Math.max(0,Math.min(1,(innerHeight*.62-r.top-40)/r.height));
-  const part=progressSteps[i];const val=ratio.toFixed(3);
-  if(part.style.getPropertyValue('--progress')!==val)part.style.setProperty('--progress',val)
+ const cursor=innerHeight*.6;
+ const bounds=progressSteps.map(step=>step.querySelector('.num').getBoundingClientRect());
+ const offsets=progressSteps.map(step=>step.getBoundingClientRect().top);
+ progressSteps.forEach((step,i)=>{
+  const marker=bounds[i], next=bounds[i+1];
+  step.classList.toggle('reached',reduce||cursor>=marker.top);
+  if(!next)return;
+  const gap=Math.max(1,next.top-marker.bottom);
+  const fill=reduce?1:Math.max(0,Math.min(1,(cursor-marker.bottom)/gap));
+  step.style.setProperty('--line-start',(marker.bottom-offsets[i])+'px');
+  step.style.setProperty('--line-length',gap+'px');
+  step.style.setProperty('--progress',fill.toFixed(4));
  });
  const total=document.documentElement.scrollHeight-innerHeight;
  const point=Math.min(320,innerHeight*.4);
@@ -1496,6 +1506,13 @@ function updateProgress(){
 function scheduleUpdate(){if(!framePending){framePending=true;requestAnimationFrame(updateProgress)}}
 window.addEventListener('scroll',scheduleUpdate,{passive:true});
 window.addEventListener('resize',scheduleUpdate);
+window.addEventListener('pageshow',scheduleUpdate);
+document.fonts?.ready.then(scheduleUpdate);
+if('ResizeObserver' in window){
+ const observer=new ResizeObserver(scheduleUpdate);
+ progressSteps.forEach(step=>observer.observe(step));
+}
+$('#protocol .steps')?.addEventListener('animationend',scheduleUpdate);
 updateProgress();
 if('IntersectionObserver' in window){
  const reveal=new IntersectionObserver(items=>items.forEach(entry=>{
@@ -1625,7 +1642,6 @@ function revealTarget(id){
 $$('a[href^="#"]').forEach(a=>a.addEventListener('click',()=>revealTarget(a.hash.slice(1))));
 window.addEventListener('hashchange',()=>{const target=document.getElementById(location.hash.slice(1));if(target?.hidden&&target.matches('.result')){revealTarget(target.id);target.scrollIntoView()}});
 const detailButtons=$$('[data-detail]');
-$('#openStudies').onclick=()=>{filterResults('all');detailButtons[0].click()};
 detailButtons.forEach(button=>button.onclick=()=>{
  const visible=detailButtons.filter(b=>!b.closest('article').hidden);
  const position=visible.indexOf(button);
