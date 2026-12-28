@@ -9,6 +9,15 @@ function literal(n:any):any{if(n.type==='ArrayExpression')return n.elements.map(
 export function template(name:string,page?:any){
  if(!/^(?:index|[a-z0-9-]+(?:\/[a-z0-9-]+)*\/index)\.html$/.test(name))throw Error('Invalid template')
  const $=load(readFileSync(join('templates',name),'utf8'))
+ // Match the supplied homepage Strategist portrait dimensions, without touching the hero.
+ if(name==='index.html')$('head').append(`<style id="strategist-portrait-size">
+ #profile .portrait-group{max-width:425px}
+ #profile .portrait-group .portrait{width:100%;max-width:425px;padding:15px}
+ #profile .portrait-group .portrait-pic{aspect-ratio:393/452}
+ #profile .portrait-group .portrait-pic img{display:block;width:100%;height:100%;object-fit:cover;object-position:center top}
+ @media(min-width:1101px){#profile .about-top{grid-template-columns:minmax(300px,425px) minmax(0,1fr)}}
+ @media(max-width:850px){#profile .portrait-group{max-width:365px}}
+ </style>`)
  const data=blank('pages')
  data.template=name;data.slug=name.replace(/\/?index\.html$/,'');data.title=$('title').first().text()
  const meta=(n:string)=>$('meta[name="'+n+'"],meta[property="'+n+'"]').first().attr('content')||''
@@ -25,7 +34,9 @@ export function template(name:string,page?:any){
   // The original scripts assume every optional section is mounted.
   // Keep shared navigation and contact controls usable when a section is removed.
   if(name==='index.html'&&code.includes('function generateAi(')){
-   code=code.replace('if(el.getBoundingClientRect().top<=point)','if(el&&el.getBoundingClientRect().top<=point)')
+   // Keep the real current-page menu state; scrolling must not select other menus.
+   code=code.replace(/const navTargets=[\s\S]*?let current='',framePending=false;/,'let framePending=false;')
+    .replace(/ const point=Math\.min\(320,innerHeight\*\.4\);[\s\S]*?(?= \$\('#progress'\)\.style\.width)/,'')
     .replace("let brandDelay;","")
     .replace("$('#labForm').onsubmit","let brandDelay; if($('#labForm')){ $('#labForm').onsubmit")
     .replace(/^generateAi\(false\);/m,'generateAi(false); }')

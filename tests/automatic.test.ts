@@ -108,6 +108,9 @@ test('homepage strips follow the hero and section links open the archives',async
  assert.equal($('#servicesMenu .service-actions a').last().attr('href'),'/#lab')
  assert.equal($('#services .head a.btn').attr('href'),'/services')
  assert.equal($('#proof .head a.btn').attr('href'),'/case-study')
+ assert.match($('#strategist-portrait-size').text(),/#profile \.portrait-group \.portrait-pic\{aspect-ratio:393\/452\}/)
+ assert.doesNotMatch($('script').text(),/const navTargets=|sections\.forEach\(\(\[el,label\]\)/)
+ assert.match($('script').text(),/function updateProgress\(\)/)
  assert.equal((await serve(req,'service')).headers.get('location'),'https://siamsamin.com/services')
 })
 
