@@ -29,7 +29,7 @@ test('automatic first boot is idempotent and preserves edits, media and the prev
  await initialize()
  assert.equal(key,sign('case-study','123'))
  assert.equal((await one(sql`select data from records where slug=''`)).data.title,'Owner edit')
- assert.equal((await one(sql`select count(*)::int as n from studio_migrations`)).n,5)
+ assert.equal((await one(sql`select count(*)::int as n from studio_migrations`)).n,6)
  assert.equal((await one(sql`select count(*)::int as n from studio_files`)).n,8)
  const {data}=await one(sql`select data from records where kind='media' and id='ad3b6762-cc27-4dcd-a803-e80d66b43495'`)
  assert.deepEqual(Buffer.from(await readAsset(data.key)),readFileSync('templates/siam-samin.webp'))
@@ -103,4 +103,40 @@ test('homepage strips follow the hero and section links open the archives',async
  assert.equal($('#services .head a.btn').attr('href'),'/service')
  assert.equal($('#proof .head a.btn').attr('href'),'/case-study')
  assert.equal((await serve(req,'service')).headers.get('location'),'https://siamsamin.com/services')
+})
+
+test('existing contact links in CMS content migrate without overwriting other edits',async()=>{
+ const {refreshContact}=await import('../lib/contact-number')
+ const {serve}=await import('../lib/render')
+ const {load}=await import('cheerio')
+ assert.equal(refreshContact('01751946662 +880 1751 946662 tel:+8801751946662 https://wa.me/8801751946662?text=Hello'),'01701336464 +880 1701 336464 tel:+8801701336464 https://wa.me/8801701336464?text=Hello')
+ // Simulate a previously imported site's saved body and links.
+ const page=await one(sql`select id,data from records where slug=''`)
+ const old=JSON.stringify(page.data).replaceAll('1701336464','1751946662').replaceAll('1701 336464','1751 946662')
+ await db.execute(sql`update records set data=${old}::jsonb where id=${page.id}`)
+ await db.execute(sql`delete from studio_migrations where version='contact-20261228'`)
+ const restart=globalThis as typeof globalThis & {studioReady?:Promise<void>}
+ delete restart.studioReady
+ await initialize()
+ const updated=await one(sql`select data,version from records where id=${page.id}`)
+ assert.equal(updated.data.title,'Owner edit')
+ assert.doesNotMatch(JSON.stringify(updated.data),/1751946662|1751 946662/)
+ const req=new Request('https://siamsamin.com/')
+ for(const slug of ['', 'about','services','contact','case-study','blog','blog/ai-overviews']){
+  const res=await serve(req,slug)
+  assert.equal(res.status,200)
+  const body=await res.text()
+  assert.doesNotMatch(body,/1751946662|1751 946662/)
+  assert.match(body,/https:\/\/wa\.me\/8801701336464/)
+  const $=load(body)
+  assert.equal($('footer .btn.hero-hover').length,1)
+  if(!slug){
+   assert.equal($('.hero-hover').length,5)
+   assert.equal($('#insights .head > .hero-hover .arrow').text(),'↗')
+   assert.equal($('#insights .head > .hero-hover').attr('href'),'/blog')
+  }
+ }
+ delete restart.studioReady
+ await initialize()
+ assert.equal((await one(sql`select version from records where id=${page.id}`)).version,updated.version)
 })

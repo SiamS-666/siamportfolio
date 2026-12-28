@@ -6,7 +6,7 @@
   const form = $('#project'), submit = $('#submit-brief'), review = $('#review');
   const status = $('#form-status'), draft = $('#draft'), extras = $('.extras');
   const sendEmail = $('#send-email'), sendWA = $('#send-wa');
-  const email = 'siam@siamsamin.com', whatsapp = 'https://wa.me/8801751946662';
+  const email = 'siam@siamsamin.com', whatsapp = 'https://wa.me/8801701336464';
   const endpoint = form.dataset.endpoint || '';
   const live = location.protocol === 'https:' && /^\/[a-z0-9/_-]+$/i.test(endpoint)
     && new URL(endpoint,location.origin).origin === location.origin;

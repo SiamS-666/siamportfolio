@@ -109,7 +109,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  if(blog&&d.format==='post')outline($)
  if(d.slug===''&&$('#insights .head').length){
   const archive=await one(sql`select data from records where slug='blog'`)
-  if(archive&&publicRecord(archive.data))$('#insights .head').append('<a class="btn" href="/blog">Browse all notes ↗</a>')
+  if(archive&&publicRecord(archive.data))$('#insights .head').append('<a class="btn" href="/blog">Browse all notes <span class="arrow" aria-hidden="true">↗</span></a>')
  }
  const links=settings.nav.length||settings.footer.length||settings.social.length?await rows(sql`select id,data from records where kind in ('pages','projects')`):[]
  const available=links.filter(r=>publicRecord(r.data))
@@ -183,6 +183,17 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  if(settings.analytics&&!preview&&process.env.INDEXABLE==='true')$('head').append('<script async src="https://www.googletagmanager.com/gtag/js?id='+settings.analytics+'"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config",'+js(settings.analytics)+')</script>')
  $('head').append('<style>.cms,body>main:not(#main){max-width:1200px;margin:auto;padding:4vw;font:18px/1.6 system-ui}.cms img{max-width:100%}.dark{background:#102f3e;color:white}.light{background:white;color:#102f3e}'+(d.template==='index.html'?'main>section.accent, .cms.accent':'.accent')+'{background:#d6f77c}.cms a{color:inherit;text-decoration:underline}.cmsSend{padding:12px 18px;background:#007963;color:white;border-radius:20px}</style>')
  $('head').append(shared)
+ // Only the highlighted homepage CTAs and the shared footer project button.
+ const hoverButtons=$('footer .btn')
+ if(d.template==='index.html')hoverButtons.add('#runAi, #services .head .section-action .btn, #proof .head .section-action .btn, #insights .head > .btn').addClass('hero-hover')
+ hoverButtons.addClass('hero-hover')
+ $('.hero-hover .arrow').text('↗')
+ if($('.hero-hover').length)$('head').append(`<style>
+ .btn.hero-hover .arrow{transform:rotate(0)}
+ .btn.hero-hover:is(:hover,:focus-visible) .arrow{color:white;background:var(--deep);transform:rotate(45deg)}
+ #insights .head > .btn.hero-hover{justify-self:end;align-self:end;width:max-content;max-width:100%}
+ @media(prefers-reduced-motion:reduce){.btn.hero-hover,.btn.hero-hover:before,.btn.hero-hover .arrow{transition:none!important}}
+ </style>`)
  $('form#brief,form#project').append('<input hidden name="trap" tabindex="-1" autocomplete="off"><p>Send to Siam stores your details for a response.</p><button type="button" class="cmsSend">Send to Siam</button><output aria-live="polite"></output>')
  $('body').append('<script>document.querySelectorAll(".cmsSend").forEach(b=>b.onclick=async()=>{const f=b.form;if(!f.reportValidity())return;b.disabled=true;const out=b.nextElementSibling;try{const r=await fetch("/api/cms/inquiry",{method:"POST",headers:{"Content-Type":"application/json","X-CMS":"1"},body:JSON.stringify(Object.fromEntries([...new Set(new FormData(f).keys())].map(k=>[k,new FormData(f).getAll(k).join(", ")])))});if(!r.ok)throw Error();out.textContent="Received. Thank you."}catch{out.textContent="Unable to send. Please use email.";b.disabled=false}})</script>')
  if(canvas){
