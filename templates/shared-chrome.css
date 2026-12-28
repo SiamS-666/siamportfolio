@@ -159,11 +159,6 @@
 .site-header .menu-social{padding:12px 4px 0;margin-top:12px;border-top:1px solid var(--line);justify-content:space-around;gap:5px}
 .site-header .menu-social a{width:38px;height:38px}
 .site-header .menu-social svg{width:17px;height:17px}
-.site-header .call-cta .arrow svg{transition:transform .3s var(--ease)}
-.site-header .call-cta .call-waves{opacity:.55;transition:opacity .25s}
-.site-header .call-cta:is(:hover,:focus-visible) .arrow svg{transform:rotate(-12deg)}
-.site-header .call-cta:is(:hover,:focus-visible) .call-waves{opacity:1;animation:call-pulse .55s ease-out}
-@keyframes call-pulse{50%{opacity:.25}100%{opacity:1}}
 .site-header .mobile-call{display:flex;justify-content:space-between;align-items:center;background:var(--soft);color:var(--deep)}
 .site-footer.footer{padding:58px 0 26px}
 .site-footer .wrap{width:min(1200px,100% - 2 * var(--pad));max-width:none;margin-inline:auto;padding-inline:0}
@@ -175,7 +170,8 @@
 .site-footer .foot-bottom button{font:12px DM,Arial,sans-serif}
 .site-footer .footer-name{font-size:min(16.2vw,215px)}
 .site-footer .footer-name:after{content:"SIAM SAMIN."}
-.site-crumbs{width:min(1200px,100% - 2 * var(--pad));max-width:none;margin:18px auto 0;padding:9px 0;color:var(--muted);font:13px/1.5 DM,Arial,sans-serif}
+.site-crumbs{width:100%;max-width:100%;margin:0 0 28px;padding:0;color:var(--muted);font:13px/1.5 DM,Arial,sans-serif;text-align:left;grid-column:1}
+.site-crumbs+ .kicker{margin-top:0}
 .site-crumbs ol{list-style:none;margin:0;padding:0;display:flex;align-items:center;flex-wrap:wrap;gap:7px}
 .site-crumbs li{display:inline-flex;align-items:center;gap:7px;min-width:0}
 .site-crumbs li:last-child{flex:0 1 auto}
@@ -186,7 +182,7 @@
 @media(min-width:1001px) and (max-width:1130px){.site-header .nav{gap:8px}.site-header .navlink,.site-header .navdrop{padding:10px}.site-header .navlinks{gap:0}}
 @media(min-width:1001px){.site-header #aboutMenu.drop{left:auto;right:-12px}}
 @media(max-width:1000px){.site-header.header{height:78px;padding-top:10px}.site-header .nav{gap:8px}.site-header .navlinks{margin:0;gap:3px}.site-header .nav .drop{position:static;width:100%;max-height:none;overflow:visible;box-shadow:none;margin:7px auto;padding:8px}.site-header .navlink,.site-header .navdrop{font-size:15px}.site-header .palette{margin-left:auto}.site-header .menu-social{justify-content:flex-start;gap:9px}}
-@media(max-width:700px){.site-header .nav{gap:7px}.site-header .nav>.btn{display:none}.site-footer .foot-grid{gap:25px 16px}.site-footer .footer-name{padding:25px 0}.site-crumbs{font-size:12px}}
+@media(max-width:700px){.site-header .nav{gap:7px}.site-header .nav>.btn{display:none}.site-footer .foot-grid{gap:25px 16px}.site-footer .footer-name{padding:25px 0}.site-crumbs{font-size:12px;margin-bottom:20px}}
 @media(max-width:480px){.site-header.header{height:70px}.site-header .nav{gap:5px}.site-footer.footer{padding-top:43px}}
 @media(prefers-reduced-motion:reduce){:is(.site-header,.site-footer) *, :is(.site-header,.site-footer) *:before,:is(.site-header,.site-footer) *:after{animation:none!important;transition:none!important}}
 .site-footer .networks .btn{color:#fff;text-decoration:none;background:var(--deep)}

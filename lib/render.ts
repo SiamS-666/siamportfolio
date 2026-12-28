@@ -193,10 +193,13 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  $('head').append('<style>.cms,body>main:not(#main){max-width:1200px;margin:auto;padding:4vw;font:18px/1.6 system-ui}.cms img{max-width:100%}.dark{background:#102f3e;color:white}.light{background:white;color:#102f3e}'+(d.template==='index.html'?'main>section.accent, .cms.accent':'.accent')+'{background:#d6f77c}.cms a{color:inherit;text-decoration:underline}.cmsSend{padding:12px 18px;background:#007963;color:white;border-radius:20px}</style>')
  $('head').append(shared)
  // Only the highlighted homepage CTAs and the shared footer project button.
- const hoverButtons=$('footer .btn')
+ const hoverButtons=$('footer .btn, .site-header .contact-cta')
+ if(d.slug==='about'){
+  $('.opening .actions a.btn').not('.outline').first().removeAttr('data-project').attr('href','/contact').addClass('hero-hover')
+ }
  if(d.template==='index.html')hoverButtons.add('#runAi, #services .head .section-action .btn, #proof .head .section-action .btn, #insights .head > .btn').addClass('hero-hover')
  hoverButtons.addClass('hero-hover')
- $('.hero-hover .arrow').not('.site-footer .arrow').text('↗')
+ $('.hero-hover .arrow').not('.site-footer .arrow, .site-header .arrow').text('↗')
  if($('.hero-hover').length)$('head').append(`<style>
  .btn.hero-hover .arrow{transform:rotate(0)}
  .btn.hero-hover:is(:hover,:focus-visible) .arrow{color:white;background:var(--deep);transform:rotate(45deg)}

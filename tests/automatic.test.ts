@@ -137,7 +137,7 @@ test('existing contact links in CMS content migrate without overwriting other ed
   const $=load(body)
   assert.equal($('footer .btn.hero-hover').length,1)
   if(!slug){
-   assert.equal($('.hero-hover').length,5)
+   assert.equal($('.hero-hover').length,6)
    assert.equal($('#insights .head > .hero-hover .arrow').text(),'↗')
    assert.equal($('#insights .head > .hero-hover').attr('href'),'/blog')
   }
@@ -165,7 +165,15 @@ test('shared menu, breadcrumbs, canonical and maintenance mode are consistent',a
   assert.deepEqual($('#workMenu .drop-items a>span').map((_,el)=>$(el).clone().children().remove().end().text()).get(),['Business results','How I work','Client feedback'])
   assert.deepEqual($('#aboutMenu .drop-items a>span').map((_,el)=>$(el).clone().children().remove().end().text()).get(),['Professional profile','My journey','Averpeak','Core expertise'])
   assert.equal($('#aboutMenu .menu-social a').length,5)
-  assert.equal($('.site-header .call-cta').attr('href'),'tel:+8801701336464')
+  assert.equal($('.site-header .contact-cta').attr('href'),'/contact')
+  assert.equal($('.site-header .contact-cta.hero-hover').length,1)
+  assert.equal($('#navlinks .mobile-call').attr('href'),'/contact')
+  assert.equal($('#aboutMenu .drop-items a').first().attr('href'),'/about')
+  assert.equal($('.site-footer a').filter((_,el)=>$(el).text()==='Professional profile').attr('href'),'/about')
+  if(slug==='about'){
+   assert.equal($('.opening .actions a.btn').not('.outline').first().attr('href'),'/contact')
+   assert.equal($('.opening .actions .hero-hover[data-project]').length,0)
+  }
   assert.equal($('#servicesMenu .service-choice').length,8)
   assert.equal($('link[rel=canonical]').attr('href'),'https://siamsamin.com/'+slug)
   assert.equal($('meta[property="og:url"]').attr('content'),'https://siamsamin.com/'+slug)
@@ -177,6 +185,7 @@ test('shared menu, breadcrumbs, canonical and maintenance mode are consistent',a
   if(slug){
    assert.equal(items[0].itemListElement.at(-1).item,'https://siamsamin.com/'+slug)
    assert.equal($('nav[aria-label="Breadcrumb"] [aria-current="page"]').length,1)
+   assert.equal($('main h1').first().parent().children('.site-crumbs').length,1,slug)
   }
   if(slug==='about'||slug==='contact')assert.doesNotMatch($('meta[name=robots]').attr('content')||'',/noindex/)
   if(slug==='blog/ai-overviews')assert.match($('meta[name=robots]').attr('content')||'',/noindex/)

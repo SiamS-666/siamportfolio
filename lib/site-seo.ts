@@ -18,14 +18,19 @@ export function preferred(base:string,d:any){
  try{const u=new URL(normalizedUrl(d.seo.canonical||own,base));if(!['https:','http:'].includes(u.protocol))return own;u.hash='';return u.href}catch{return own}
 }
 export function breadcrumb($:CheerioAPI,base:string,d:any){
- $('nav[aria-label="Breadcrumb"],nav[aria-label="Breadcrumbs"]').remove()
- if(!d.slug)return undefined
+ const old=$('nav[aria-label="Breadcrumb"],nav[aria-label="Breadcrumbs"]')
+ if(!d.slug){old.remove();return undefined}
  const parent=d.slug.startsWith('blog/')?'blog':d.slug.startsWith('case-study/')?'case-study':d.slug==='answer-engine-optimization-aeo'||d.slug.startsWith('services/')?'services':''
  const label=short[d.slug]||$('main h1').first().text().trim()||d.title
  const crumbs=[{name:'Home',path:'/'},...(parent?[{name:short[parent],path:'/'+parent}]:[]),{name:label,path:'/'+d.slug}]
  const chevron='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>'
  const html='<nav class="site-crumbs" aria-label="Breadcrumb"><ol>'+crumbs.map((c,i)=>'<li>'+(i?chevron:'')+(i===crumbs.length-1?'<span aria-current="page">'+escape(c.name)+'</span>':'<a href="'+escape(c.path)+'">'+escape(c.name)+'</a>')+'</li>').join('')+'</ol></nav>'
- $('main').first().prepend(html)
+ // Place the trail in the heading's own content column, not in a separate band.
+ const heading=$('main h1').first(), kicker=heading.prevAll('.kicker,.tag').first()
+ const anchor=kicker.length?kicker:heading
+ old.remove()
+ if(anchor.length)anchor.before(html)
+ else $('main').first().prepend(html)
  return {'@context':'https://schema.org','@type':'BreadcrumbList','@id':preferred(base,d)+'#breadcrumb',itemListElement:crumbs.map((c,i)=>({'@type':'ListItem',position:i+1,name:c.name,item:i===crumbs.length-1?preferred(base,d):base+c.path}))}
 }
 // Retain the CMS's structured entities, align their internal URLs, and replace
