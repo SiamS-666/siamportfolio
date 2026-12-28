@@ -142,6 +142,11 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
    if(settings.social.length)$('#socials').html('<h3>Connect with me</h3>'+social)
   }else $('body').append('<footer class="studio-foot">'+columns+'<div>'+social+'</div></footer>')
  }else if(!tpl&&!blog)$('body').append('<footer class="studio-foot">'+esc(settings.title)+' · <a href="/contact">Contact</a></footer>')
+ // Keep saved Home links and the brand/footer links on the canonical root URL.
+ $('a[href]').each((_,el)=>{
+  const link=$(el),href=link.attr('href')
+  if(href==='/#home'||href===base+'/#home'||href===base+'#home'||(d.slug===''&&href==='#home'))link.attr('href','/')
+ })
  if(!tpl&&!blog){
   if(d.cover)$('h1').after('<img class="studio-cover" alt="" src="'+esc(image(d.cover))+'">')
   if(d.author)$('h1').after('<p>By '+esc(d.author)+'</p>')
