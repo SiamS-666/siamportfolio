@@ -1,3 +1,6 @@
+import {sharedChrome} from './site-chrome'
+import {preferred,breadcrumb,cleanGraph,normalizedUrl} from './site-seo'
+import {maintenancePage} from './maintenance-page'
 import {servicesMenu} from './services-menu'
 import {journal,outline,blockVisual} from './journal'
 import {missingPage} from './not-found'
@@ -12,11 +15,6 @@ import {readFile} from 'node:fs/promises'
 import {extname} from 'node:path'
 const esc=(s:any)=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const a=(v:any)=>'<a href="'+esc(safe(v.url))+'">'+esc(v.label)+'</a>'
-const preferred=(base:string,d:any)=>{
- const own=base+'/'+d.slug
- const url=d.seo.canonical||own
- return url===own+'/'?own:url
-}
 const uid=/^[a-f0-9-]{36}$/i
 const image=(s:string)=>uid.test(s)?'/media/'+s:safe(s)
 const send=(v:string,type='text/html',preview=false)=>new Response(v,{headers:{'Content-Type':type+'; charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...(preview||process.env.INDEXABLE!=='true'?{'X-Robots-Tag':'noindex,nofollow'}:{})}})
@@ -51,12 +49,12 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   const exp=u.searchParams.get('exp')||''
   if(!(Number(exp)>Date.now())||sign(slug,exp)!==u.searchParams.get('token'))return missingPage()
  }
- if(settings.maintenance&&!preview)return new Response('Under maintenance',{status:503})
  if(slug==='robots.txt')return send(process.env.INDEXABLE==='true'?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /preview\nSitemap: '+base+'/sitemap.xml':'User-agent: *\nDisallow: /','text/plain')
  if(slug==='sitemap.xml'){
   const list=await rows(sql`select data from records where kind in ('pages','projects')`)
-  return send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+list.filter(r=>publicRecord(r.data)&&!r.data.seo.robots.includes('noindex')).map(r=>'<url><loc>'+esc(preferred(base,r.data))+'</loc></url>').join('')+'</urlset>','application/xml')
+  return send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+[...new Set(list.filter(r=>publicRecord(r.data)&&!/\bnoindex\b/i.test(r.data.seo.robots)).map(r=>preferred(base,r.data)).filter(url=>new URL(url).origin===base))].map(url=>'<url><loc>'+esc(url)+'</loc></url>').join('')+'</urlset>','application/xml')
  }
+ if(settings.maintenance&&!preview)return maintenancePage()
  const rec=canvas?{...canvas,kind:'pages'}:await one(sql`select * from records where slug=${slug}`)
  if(!rec){
   if(slug==='service')return Response.redirect(base+'/services',308)
@@ -112,6 +110,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   const archive=await one(sql`select data from records where slug='blog'`)
   if(archive&&publicRecord(archive.data))$('#insights .head').append('<a class="btn" href="/blog">Browse all notes <span class="arrow" aria-hidden="true">↗</span></a>')
  }
+ sharedChrome($,d.slug,!tpl&&!blog)
  const links=settings.nav.length||settings.footer.length||settings.social.length?await rows(sql`select id,data from records where kind in ('pages','projects')`):[]
  const available=links.filter(r=>publicRecord(r.data))
  const resolve=(v:any)=>{
@@ -124,12 +123,12 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   const children=l.children.map(resolve).filter(Boolean)
   return '<li>'+a(l).replace('<a ','<a class="navlink" ')+(children.length?'<details class="studio-sub"><summary aria-label="Show submenu">⌄</summary><div>'+children.map(a).join('')+'</div></details>':'')+'</li>'
  }).join('')
- if(settings.nav.length)$('#navlinks').html(navHTML).addClass('studio-nav')
+ if(settings.nav.length){const mobileCall=$('#navlinks .small-only').toString();$('#navlinks').html(navHTML+mobileCall).addClass('studio-nav')}
  else servicesMenu($)
  if(!$('#navlinks').length){
   $('body').prepend('<header class="studio-bar"><a class="brand" href="/">'+esc(settings.title)+'</a><ul id="navlinks">'+(settings.nav.length?navHTML:'<li><a href="/">Home</a></li><li><a href="/services">Services</a></li><li><a href="/contact">Contact</a></li>')+'</ul></header>')
  }
- if(settings.logo)$('.brand').first().html('<img width="48" alt="'+esc(settings.title)+'" src="'+esc(image(settings.logo))+'">')
+ if(settings.logo)$('.site-header .brand,.site-footer .brand').html('<img width="48" alt="'+esc(settings.title)+'" src="'+esc(image(settings.logo))+'">')
  if(settings.footer.length||settings.social.length){
   const columns=settings.footer.map((f:any)=>'<div class="foot-col"><h3>'+esc(f.label)+'</h3>'+f.links.map(resolve).filter(Boolean).map(a).join(' ')+'</div>').join('')
   const social=settings.social.map(resolve).filter(Boolean).map(a).join(' ')
@@ -139,13 +138,15 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
     $('footer .foot-grid > .foot-col:not(.networks)').remove()
     $('footer .foot-grid > :first-child').after(columns)
    }
-   if(settings.social.length)$('#socials').html('<h3>Connect with me</h3>'+social)
+   if(settings.social.length){$('#socials .footer-social').addClass('custom-social').html(social);$('#aboutMenu .menu-social').addClass('custom-social').html(social)}
   }else $('body').append('<footer class="studio-foot">'+columns+'<div>'+social+'</div></footer>')
- }else if(!tpl&&!blog)$('body').append('<footer class="studio-foot">'+esc(settings.title)+' · <a href="/contact">Contact</a></footer>')
+ }
  // Keep saved Home links and the brand/footer links on the canonical root URL.
  $('a[href]').each((_,el)=>{
   const link=$(el),href=link.attr('href')
   if(href==='/#home'||href===base+'/#home'||href===base+'#home'||(d.slug===''&&href==='#home'))link.attr('href','/')
+  else if(href?.startsWith(base+'/'))link.attr('href',normalizedUrl(href,base))
+  else if(href?.startsWith('/')&&!href.startsWith('//')){try{const dest=new URL(normalizedUrl(base+href,base));link.attr('href',dest.pathname+dest.search+dest.hash)}catch{}}
  })
  if(!tpl&&!blog){
   if(d.cover)$('h1').after('<img class="studio-cover" alt="" src="'+esc(image(d.cover))+'">')
@@ -180,12 +181,13 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  const media=await rows(sql`select id,data from records where kind='media'`)
  $('img').each((_,el)=>{const m=media.find(m=>'/media/'+m.id===$(el).attr('src'))?.data;if(m)$(el).attr('alt',m.alt).attr('style','object-position:'+m.x*100+'% '+m.y*100+'%')})
  const seo=d.seo,canonical=preferred(base,d),title=seo.title||d.title
- $('title,link[rel=canonical],meta[name=description],meta[name=robots],meta[property^="og:"],meta[name^="twitter:"],script[type="application/ld+json"]').remove()
- const graph=[blog?.schema,seo.schema,seo.person&&{'@context':'https://schema.org','@type':'Person',name:seo.person,url:canonical},seo.faq.length&&{'@context':'https://schema.org','@type':'FAQPage',mainEntity:seo.faq.map((f:any)=>({'@type':'Question',name:f.question,acceptedAnswer:{'@type':'Answer',text:f.answer}}))},(rec.kind==='projects'||seo.answer)&&{'@context':'https://schema.org','@type':'CreativeWork',name:title,description:seo.answer||d.summary,spatialCoverage:seo.location,url:canonical}].filter(Boolean)
+ const trail=breadcrumb($,base,d)
+ $('title,link[rel=canonical],meta[name=description],meta[name=robots],meta[property^="og:"],meta[name^="twitter:"],meta[property^="twitter:"],script[type="application/ld+json"]').remove()
+ const graph=[blog?.schema,cleanGraph(seo.schema,base,trail),trail,seo.person&&{'@context':'https://schema.org','@type':'Person',name:seo.person,url:canonical},seo.faq.length&&{'@context':'https://schema.org','@type':'FAQPage',mainEntity:seo.faq.map((f:any)=>({'@type':'Question',name:f.question,acceptedAnswer:{'@type':'Answer',text:f.answer}}))},(rec.kind==='projects'||seo.answer)&&{'@context':'https://schema.org','@type':'CreativeWork',name:title,description:seo.answer||d.summary,spatialCoverage:seo.location,url:canonical}].filter(Boolean)
  let og=''
- const socialImage=seo.image||(blog&&(d.heroImage||d.cover))
- if(socialImage){try{og=new URL(image(socialImage),base).href}catch{}}
- $('head').append('<title>'+esc(title)+'</title><link rel="canonical" href="'+esc(canonical)+'">'+Object.entries({description:seo.description,robots:preview?'noindex':seo.robots,'og:type':rec.kind==='projects'||d.format==='post'?'article':'website','og:title':title,'og:url':canonical,'og:description':seo.description,'og:image':og,'twitter:card':'summary_large_image','twitter:image':og,'og:site_name':settings.title}).map(([k,v])=>'<meta '+(k.startsWith('og:')?'property':'name')+'="'+k+'" content="'+esc(v)+'">').join('')+'<script type="application/ld+json">'+js(graph)+'</script>')
+ const socialImage=seo.image||(blog&&(d.heroImage||d.cover))||portrait
+ if(socialImage){try{og=normalizedUrl(new URL(image(socialImage),base).href,base)}catch{}}
+ $('head').append('<title>'+esc(title)+'</title><link rel="canonical" href="'+esc(canonical)+'">'+Object.entries({description:seo.description,robots:preview?'noindex':seo.robots,'og:type':rec.kind==='projects'||d.format==='post'?'article':'website','og:title':title,'og:url':canonical,'og:description':seo.description,'og:image':og,'twitter:card':og?'summary_large_image':'summary','twitter:title':title,'twitter:description':seo.description,'twitter:image':og,'og:site_name':settings.title}).map(([k,v])=>'<meta '+(k.startsWith('og:')?'property':'name')+'="'+k+'" content="'+esc(v)+'">').join('')+'<script type="application/ld+json">'+js(graph)+'</script>')
  if(settings.favicon){$('link[rel=icon]').remove();$('head').append('<link rel="icon" href="'+esc(image(settings.favicon))+'">')}
  if(settings.analytics&&!preview&&process.env.INDEXABLE==='true')$('head').append('<script async src="https://www.googletagmanager.com/gtag/js?id='+settings.analytics+'"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config",'+js(settings.analytics)+')</script>')
  $('head').append('<style>.cms,body>main:not(#main){max-width:1200px;margin:auto;padding:4vw;font:18px/1.6 system-ui}.cms img{max-width:100%}.dark{background:#102f3e;color:white}.light{background:white;color:#102f3e}'+(d.template==='index.html'?'main>section.accent, .cms.accent':'.accent')+'{background:#d6f77c}.cms a{color:inherit;text-decoration:underline}.cmsSend{padding:12px 18px;background:#007963;color:white;border-radius:20px}</style>')
@@ -194,7 +196,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  const hoverButtons=$('footer .btn')
  if(d.template==='index.html')hoverButtons.add('#runAi, #services .head .section-action .btn, #proof .head .section-action .btn, #insights .head > .btn').addClass('hero-hover')
  hoverButtons.addClass('hero-hover')
- $('.hero-hover .arrow').text('↗')
+ $('.hero-hover .arrow').not('.site-footer .arrow').text('↗')
  if($('.hero-hover').length)$('head').append(`<style>
  .btn.hero-hover .arrow{transform:rotate(0)}
  .btn.hero-hover:is(:hover,:focus-visible) .arrow{color:white;background:var(--deep);transform:rotate(45deg)}

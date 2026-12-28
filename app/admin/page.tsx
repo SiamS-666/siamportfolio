@@ -44,8 +44,10 @@ import {
   Sun,
   ShieldCheck,
   ExternalLink,
+  Wrench,
 } from 'lucide-react'
 import Access from './Access'
+import { maintenanceMarkup } from '../../lib/maintenance-page'
 import { blank, portrait } from '../../lib/model'
 import Builder, { makeDoc } from './Builder'
 import {
@@ -79,6 +81,7 @@ const nav: any[] = [
   ['', 'Inquiries', Inbox, true],
   ['Administration', 'Users', Users, true],
   ['', 'Activity & revisions', History, true],
+  ['', 'Maintenance mode', Wrench, true],
   ['', 'Site settings', Settings2, true],
   ['', 'Import & export', ArchiveRestore, true],
 ]
@@ -167,6 +170,7 @@ function Dashboard() {
           Add page
         </button>
       </Title>
+      {admin && <MaintenanceStatus />}
       <div className="stats">
         {stats.map(([name, n, detail, Icon], i) => (
           <button key={name} onClick={() => go(name)}>
@@ -572,6 +576,46 @@ function Library({ view }: any) {
     </>
   )
 }
+function MaintenanceStatus() {
+  const {ws,go}=useUI()
+  const active=!!ws.settings?.data.maintenance
+  return <section className={'maintenance-status '+(active?'is-active':'')}>
+    <span className="maintenance-icon"><Wrench size={21}/></span>
+    <div><strong>Website {active?'in maintenance':'is live'}</strong>
+      <p>{active?'Visitors see the temporary maintenance page.':'Visitors can browse the published website.'}</p>
+    </div>
+    <button className="btn" onClick={()=>go('Maintenance mode')}>Manage maintenance <ChevronRight size={16}/></button>
+  </section>
+}
+function MaintenancePanel(){
+  const {ws,run,mutate,busy}=useUI()
+  const r=ws.settings,active=!!r.data.maintenance
+  const toggle=()=>{
+    if(!active&&!confirm('Enable maintenance mode? Public pages will temporarily return HTTP 503. Admin and editing will remain accessible.'))return
+    run(async()=>{await mutate([{kind:'site_settings',id:r.id,version:r.version,data:{...r.data,maintenance:!active}}])})
+  }
+  return <>
+    <Title title="Maintenance mode" desc="Temporarily pause the public website while you make updates."/>
+    <div className="maintenance-layout">
+      <section className="pad maintenance-controls">
+        <span className={'maintenance-indicator '+(active?'is-active':'')}><i/>{active?'Maintenance active':'Website live'}</span>
+        <h2>{active?'Ready to go live again?':'Put the website on maintenance'}</h2>
+        <p>{active?'Your public website is temporarily unavailable. Restore access when your updates are complete.':'Visitors will see the branded maintenance page until you turn maintenance mode off. You can continue editing in Studio.'}</p>
+        <button className={'primary '+(active?'':'maintenance-enable')} onClick={toggle} disabled={busy}>{active?'Restore live website':'Enable maintenance mode'}</button>
+        <ul className="maintenance-checks">
+          <li><ShieldCheck/> Admin and CMS stay accessible</li>
+          <li><Clock3/> Temporary HTTP 503 and Retry-After header</li>
+          <li><Files/> Existing content and SEO settings stay saved</li>
+        </ul>
+        <a className="btn" href="/" target="_blank" rel="noopener noreferrer">View current website <ArrowUpRight/></a>
+      </section>
+      <section className="pad maintenance-preview">
+        <h2>Visitor preview</h2><p>Preview the page before enabling maintenance mode.</p>
+        <iframe title="Maintenance page preview" sandbox="" srcDoc={maintenanceMarkup}/>
+      </section>
+    </div>
+  </>
+}
 function Settings({ view }: any) {
   const { ws, run, mutate, busy, setDirty } = useUI(),
     r = ws.settings
@@ -707,12 +751,7 @@ function Settings({ view }: any) {
               set={(x: string) => set({ ...d, analytics: x })}
             />
             <p>Analytics loads when indexing is enabled.</p>
-            <Toggle
-              label="Maintenance mode"
-              v={d.maintenance}
-              set={(x: boolean) => set({ ...d, maintenance: x })}
-            />
-            <p>Visitors will see a temporary maintenance message. Your admin stays accessible.</p>
+            <p>Manage the website’s availability under <strong>Maintenance mode</strong> in the sidebar.</p>
             <div className="pair">
               <span>Database</span>
               {ws.engine}
@@ -1199,6 +1238,8 @@ export default function Studio() {
       <Dashboard />
     ) : actions[view] || model[view] ? (
       <Library view={view} key={view} />
+    ) : view === 'Maintenance mode' ? (
+      <MaintenancePanel />
     ) : ['Menus & footer', 'Site settings', 'Global styles'].includes(view) ? (
       <Settings key={view + ws.settings?.version} view={view} />
     ) : view === 'Search & SEO' ? (
@@ -1330,7 +1371,7 @@ export default function Studio() {
                   Create
                 </button>
               </div>
-              <main>{content}</main>
+              <main>{admin && ws.settings?.data.maintenance && view!=='Maintenance mode' && view!=='Dashboard' && <MaintenanceStatus/>}{content}</main>
             </div>
             {row && <RecordForm row={row} close={() => R(null)} />}
             {modal && (
