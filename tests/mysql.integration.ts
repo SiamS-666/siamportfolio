@@ -37,7 +37,7 @@ try{
  assert.equal(login.status,200)
  cookie=login.headers.get('set-cookie')!.split(';')[0]
  assert.equal((await get('overview')).user.role,'ADMIN')
- assert.equal((await get('list?kind=pages')).length,11)
+ assert.equal((await get('list?kind=pages')).length,18)
  const actor={role:'ADMIN',email:user.email,ip:'local'}
  const data={...blank('pages'),slug:'qa-one',title:'Site QA 🌍',status:'PUBLISHED'}
  const record=await save(actor,{kind:'pages',data})
@@ -55,7 +55,7 @@ try{
  const file=await upload(bytes,true)
  delete (globalThis as {studioReady?:unknown}).studioReady
  await initialize()
- assert.equal((await get('list?kind=pages')).length,12)
+ assert.equal((await get('list?kind=pages')).length,19)
  assert.equal((await one(sql`select version from records where id=${record.id}`)).version,edited.version)
  assert.deepEqual(Buffer.from(await readAsset(file.key)),bytes)
  assert.equal((await get('access')).mode,'login')

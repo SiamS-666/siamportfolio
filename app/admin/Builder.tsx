@@ -47,11 +47,15 @@ export function makeDoc(type = 'page', source?: any) {
   if (source) {
     page.slug = (page.slug || 'home') + '-copy'
     page.title += ' copy'
+    delete page.seedNote
+    delete page.featured
     page.publishAt = ''
     page.seo.canonical = ''
     page.status = 'DRAFT'
   } else {
     page.format = type
+    if (type === 'post')
+      Object.assign(page, { author: 'Siam Samin', topic: 'SEO strategy', noteType: 'Field note' })
     page.title = type === 'blog' ? 'Blog' : 'Untitled ' + (type === 'case' ? 'case study' : type)
     page.slug = type === 'blog' ? 'blog' : ''
   }
@@ -155,6 +159,37 @@ function Block({ b, set }: any) {
                       </div>
                     )
                   })}
+                  {b.type === 'about' && (
+                    <details>
+                      <summary>Table, comparison or example chart</summary>
+                      <Select
+                        label="Visual"
+                        v={b.visual || ''}
+                        set={put('visual')}
+                        options={{
+                          '': 'None',
+                          table: 'Two-column table',
+                          compare: 'Before and after',
+                          chart: 'Sample chart',
+                        }}
+                      />
+                      {b.visual && (
+                        <Text
+                          label="Content"
+                          multi={7}
+                          v={b.rows}
+                          set={put('rows')}
+                          hint={
+                            b.visual === 'table'
+                              ? 'Use one row per line. Separate the two columns with | and start with headers.'
+                              : b.visual === 'compare'
+                                ? 'Use three lines for the original text, revised text and caption.'
+                                : 'First line is Title | Series A | Series B. Add rows like Earlier | 150 | 20.'
+                          }
+                        />
+                      )}
+                    </details>
+                  )}
                   <button onClick={() => put('items')([...b.items, { ...blankItem }])}>
                     <Plus />
                     Add item
@@ -562,8 +597,9 @@ export default function Builder({ initial, close, back }: any) {
                   set({
                     ...d,
                     title,
-                    ...(!doc.version && (!d.slug || d.slug === slugify(d.title))
-                      ? { slug: slugify(title) }
+                    ...(!doc.version &&
+                    (!d.slug || d.slug === (d.format === 'post' ? 'blog/' : '') + slugify(d.title))
+                      ? { slug: (d.format === 'post' ? 'blog/' : '') + slugify(title) }
                       : {}),
                   })
                 }
@@ -596,13 +632,54 @@ export default function Builder({ initial, close, back }: any) {
               />
               {d.format === 'post' && (
                 <>
+                  <ImageField label="Article hero (defaults to cover)" {...bind('heroImage')} />
+                  <Text label="Quick answer" multi {...bind('quickAnswer')} />
+                  <Text
+                    label="Reader checklist"
+                    multi={5}
+                    hint="One task per line. Leave empty to hide."
+                    {...bind('checklist')}
+                  />
+                  <Text label="Topic filter" maxLength={60} placeholder="SEO strategy" {...bind('topic')} />
+                  <Text
+                    label="Additional tags"
+                    maxLength={300}
+                    hint="Separate with commas. Each tag adds the article to a topic filter."
+                    {...bind('tags')}
+                  />
+                  <Text label="Article type" maxLength={48} placeholder="Guide" {...bind('noteType')} />
+                  <Check label="Feature in editor’s picks" {...bind('featured')} v={!!d.featured} />
+                  <Text
+                    type="number"
+                    label="Reading time in minutes"
+                    hint="Use 0 to estimate from the article at 200 words per minute."
+                    min={0}
+                    max={999}
+                    {...bind('readMinutes')}
+                    v={d.readMinutes || 0}
+                  />
+                  <Text
+                    label="Editor’s order"
+                    type="number"
+                    hint="Lower numbers appear first."
+                    {...bind('order')}
+                  />
                   <Text label="Author" {...bind('author')} />
                   <Text label="Excerpt" multi {...bind('excerpt')} />
                 </>
               )}
               {!d.template && <ImageField label="Cover image" {...bind('cover')} />}
-              {(!published || status(live) === 'Scheduled') && (
-                <Schedule v={d.publishAt} set={bind('publishAt').set} />
+              {d.format === 'blog' && <Text label="Intro under headline" multi {...bind('excerpt')} />}
+              {(!published || status(live) === 'Scheduled' || d.format === 'post') && (
+                <>
+                  <Schedule v={d.publishAt} set={bind('publishAt').set} />
+                  {d.format === 'post' && (
+                    <small>
+                      Dates on the blog use Bangladesh time.{' '}
+                      {published ? 'Choose a past date to correct a published post.' : ''}
+                    </small>
+                  )}
+                </>
               )}
               {d.template && (
                 <>

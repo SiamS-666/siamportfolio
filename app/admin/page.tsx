@@ -413,6 +413,16 @@ function Library({ view }: any) {
           </button>
         ) : (
           <>
+            {view === 'Blog posts' && ws.pages.some((r: any) => r.data.slug === 'blog') && (
+              <>
+                <a className="btn" target="_blank" rel="noopener" href="/blog">
+                  View blog ↗
+                </a>
+                <button onClick={() => open(ws.pages.find((r: any) => r.data.slug === 'blog'))}>
+                  Edit archive
+                </button>
+              </>
+            )}
             {view === 'Blog posts' && !ws.pages.some((r: any) => r.data.slug === 'blog') && (
               <button onClick={() => create('blog')}>Create blog index</button>
             )}

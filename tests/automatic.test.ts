@@ -20,7 +20,7 @@ test('automatic first boot is idempotent and preserves edits, media and the prev
  await Promise.all([initialize(),initialize(),initialize()])
  assert.equal((await setupStatus()).mode,'setup')
  assert.equal((await one(sql`select count(*)::int as n from users`)).n,0)
- assert.equal((await one(sql`select count(*)::int as n from records where kind='pages'`)).n,11)
+ assert.equal((await one(sql`select count(*)::int as n from records where kind='pages'`)).n,18)
  const key=sign('case-study','123')
  await db.execute(sql`update records set data=jsonb_set(data,'{title}','"Owner edit"'::jsonb) where slug=''`)
  const restart=globalThis as typeof globalThis & {studioReady?:Promise<void>,studioPreviewKey?:string}
@@ -29,8 +29,54 @@ test('automatic first boot is idempotent and preserves edits, media and the prev
  await initialize()
  assert.equal(key,sign('case-study','123'))
  assert.equal((await one(sql`select data from records where slug=''`)).data.title,'Owner edit')
- assert.equal((await one(sql`select count(*)::int as n from studio_migrations`)).n,4)
- assert.equal((await one(sql`select count(*)::int as n from studio_files`)).n,1)
- const {data}=await one(sql`select data from records where kind='media'`)
+ assert.equal((await one(sql`select count(*)::int as n from studio_migrations`)).n,5)
+ assert.equal((await one(sql`select count(*)::int as n from studio_files`)).n,8)
+ const {data}=await one(sql`select data from records where kind='media' and id='ad3b6762-cc27-4dcd-a803-e80d66b43495'`)
  assert.deepEqual(Buffer.from(await readAsset(data.key)),readFileSync('templates/siam-samin.webp'))
+})
+
+test('blog tags, dated articles, visibility, and edits survive the next deployment',async()=>{
+ const {load}=await import('cheerio')
+ const {serve}=await import('../lib/render')
+ const {writeDocument,documentFor}=await import('../lib/studio')
+ const admin={role:'ADMIN',email:'owner@example.org',ip:'local'}
+ const req=new Request('https://siamsamin.com/blog')
+ async function read(path:string){
+  const res=await serve(new Request(new URL(path,req.url)),path.split('?')[0].slice(1))
+  assert.equal(res.status,200)
+  return load(await res.text())
+ }
+ await initialize()
+ const $=await read('/blog')
+ assert.equal($('.entry').length,6)
+ assert.equal($('.entry time').length,6)
+ assert.equal($('.entry .save').length,6)
+ const local=await read('/blog?tag=local-seo')
+ assert.equal(local('.entry:not([hidden])').length,2)
+ assert.equal(local('.filters [aria-pressed=true]').text(),'Local SEO')
+ const guide=await read('/blog/ranking')
+ assert.equal(guide('.chart').length,1)
+ assert.equal(guide('.check input').length,5)
+ assert.equal(guide('.by .details span').text().trim(),'3 min read')
+ assert.equal(guide('.topics a[href="/blog?tag=ai-search#library"]').length,1)
+ assert.equal(guide('h1').length,1)
+ const record=await one(sql`select id from records where slug='blog/ranking'`)
+ const doc=await documentFor(record.id)
+ doc.page.title='Edited search guide'
+ doc.page.tags='Custom topic, Local SEO'
+ doc.page.readMinutes=8
+ await writeDocument(admin,{...doc,intent:'draft'},req)
+ assert.doesNotMatch((await read('/blog')).html(),/Edited search guide|Custom topic/)
+ await writeDocument(admin,{...await documentFor(record.id),intent:'publish'},req)
+ const restart=globalThis as typeof globalThis & {studioReady?:Promise<void>}
+ delete restart.studioReady
+ await initialize()
+ const tagged=await read('/blog?tag=custom-topic')
+ assert.equal(tagged('.entry:not([hidden]) h3').text(),'Edited search guide')
+ assert.equal(tagged('.entry:not([hidden]) .details span').text().trim(),'8 min read')
+ assert.equal(tagged('.entry').length,6)
+ assert.equal((await read('/blog?tag=local-seo'))('.entry:not([hidden])').length,3)
+ await writeDocument(admin,{...await documentFor(record.id),intent:'unpublish'},req)
+ assert.doesNotMatch((await read('/blog')).html(),/Edited search guide|Custom topic/)
+ assert.equal((await serve(req,'blog/ranking')).status,404)
 })

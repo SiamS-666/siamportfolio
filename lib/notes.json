@@ -1,0 +1,201 @@
+[
+  {
+    "id": "ranking",
+    "topic": "seo",
+    "kind": "Diagnostic guide",
+    "name": "Why your website isn’t ranking on Google",
+    "summary": "Five checks to help you decide what to fix before you rewrite a page or spend more on content.",
+    "target": "seo-consulting",
+    "source": "https://developers.google.com/search/docs/monitor-debug/debugging-search-traffic-drops",
+    "ref": "Google’s guide to traffic drops",
+    "intro": "A business owner tells me, “We’re nowhere on Google.” I ask which page they mean and what they typed. A page that’s missing from the index needs a different kind of work from one that appears every day and gets passed over.",
+    "steps": [
+      [
+        "Can Google find the right page?",
+        "Paste the full address into URL Inspection in Google Search Console. Look at the indexed version first. If Google picked a different canonical URL, open that page and compare it with the one you expected to rank.\n\nFor example, your navigation might link to an old course page while the sitemap lists the new one. Check that both point to the version you want students to find.",
+        "",
+        ""
+      ],
+      [
+        "Did visibility drop, or just clicks?",
+        "Open the search performance report and filter by page. Compare two periods of equal length with the same mix of weekdays. If your business has a busy season, check the same weeks last year too.",
+        "table",
+        "What changed | What I’d check first\nFewer impressions | Which queries lost visibility? Check demand and position for those terms.\nSteady impressions, fewer clicks | Look at the live results. What does the listing above yours promise?\nSteady clicks, fewer enquiries | Test the form on a phone and check if the page attracts the right buyers."
+      ],
+      [
+        "Does the page answer the buyer’s question?",
+        "Imagine you run a packaging company. A café owner searches for “printed takeaway boxes” and lands on your company history page. A higher position might win another visit, but the owner still needs to know how many boxes to order and when they’ll arrive.",
+        "compare",
+        "“Your trusted partner for premium packaging.”\n“Custom café boxes from 500 units. Get a delivery estimate with your quote.”\nIllustrative copy. Use the minimum order and delivery terms your team can honour."
+      ],
+      [
+        "Did another page pick up the clicks?",
+        "Filter by the search query and look at the Pages tab. If you recently moved or split a page, the old URL may be losing traffic to a better match on your own site.\n\nThe original page lost 150 clicks. The new page gained 160. Across both pages, that’s a gain of ten. Before trying to recover the old ranking, I’d check which page brought in better enquiries.",
+        "chart",
+        "Organic clicks | Original page | New page\nEarlier | 500 | 0\nLater | 350 | 160"
+      ],
+      [
+        "Choose one change you can measure",
+        "For the packaging supplier, I’d add the minimum order beside the quote button. Then I’d compare how many requests met the minimum before and after the edit. If prices or promotions changed at the same time, I’d record that too.",
+        "",
+        ""
+      ]
+    ],
+    "answer": "Start with one URL and one search. Check whether Google has indexed the page, whether it appears for that search and whether people click it. Each answer points to a different fix.",
+    "checklist": "Identify one page and the query that matters.\nConfirm which URL Google indexed.\nCompare impressions, clicks and qualified enquiries.\nCheck whether a second page gained visibility.\nRecord one edit, its date and the outcome to review."
+  },
+  {
+    "id": "local-listings",
+    "topic": "local",
+    "kind": "Checklist",
+    "name": "Is an old listing sending customers to the wrong address?",
+    "summary": "Trace a customer’s route from a Maps result to the front door, then fix the details that disagree.",
+    "target": "local-seo",
+    "source": "https://support.google.com/business/answer/7091?hl=en",
+    "ref": "Google Business Profile guidance",
+    "intro": "A workshop can move across the street and still lose a customer at the old entrance. I start a local listing review by following the same route a first-time visitor would take.",
+    "steps": [
+      [
+        "Find the conflicting details",
+        "Search for the business name, the old number and the current number. Save the links where the address, opening hours or phone number differs."
+      ],
+      [
+        "Prioritise the places people use",
+        "Compare your Google Business Profile with the location page. Then check the directories customers actually mention when they call. Update the map pin and the written directions if the entrance is hard to find."
+      ],
+      [
+        "Test it on a phone",
+        "Open the listing, tap directions and confirm the destination. Check that the call button reaches the correct branch. Record recurring requests for help finding the entrance."
+      ],
+      [
+        "Leave a useful clue at the hard turn",
+        "A street address can be correct and still leave customers circling the block. If a shop faces the main road but the workshop entrance is around the corner, add a short instruction and an up-to-date picture of the entrance. Ask someone who has never visited to follow the directions without any help."
+      ]
+    ],
+    "take": "Direction requests show interest. Ask reception whether fewer people are calling from the wrong location.",
+    "case": "auto-repair-local-seo",
+    "caseName": "How drivers found a repair shop"
+  },
+  {
+    "id": "ai-overviews",
+    "topic": "ai",
+    "kind": "Guide",
+    "name": "What do AI Overviews and AI Mode say about your business?",
+    "summary": "Check one buyer question against your own pages and the sources a search result actually cites.",
+    "target": "geo",
+    "source": "https://developers.google.com/search/docs/appearance/ai-features",
+    "ref": "Google’s generative search guidance",
+    "intro": "When a search answer gets a business detail wrong, capture the exact wording first. A vague report that “AI has our prices wrong” gives an editor very little to work with.",
+    "steps": [
+      [
+        "Choose a question that matters",
+        "Try a question a buyer asks before contacting you, such as whether a maintenance plan covers emergency visits. Save the query, date, language and location. Record when no AI answer appears, too."
+      ],
+      [
+        "Follow the source",
+        "Open the linked pages. Does the statement come from an outdated brochure, a reseller or your current terms? Mark what the source actually supports. Don’t assume an unlinked claim came from your website."
+      ],
+      [
+        "Fix the fact where it lives",
+        "Update the page your team controls and ask a publisher for a correction where appropriate. Check the same question later and document any change. Answers can vary between searches."
+      ],
+      [
+        "Write a correction that can stand on its own",
+        "Imagine an installer offers emergency callouts in Dhaka. Its pricing page says “support included” and an old brochure promises free visits. The current agreement covers phone support only. A better sentence would be “Phone support is included in the monthly fee. Emergency site visits in Dhaka are billed separately.” Check the contract before changing either document."
+      ],
+      [
+        "Keep a small record",
+        "For each check, keep the question, the claim, the cited address and the line that confirms or contradicts it. If a later answer fixes the claim but still links to the old brochure, the brochure remains a risk for anyone who downloads it directly."
+      ]
+    ],
+    "take": "An accurate description, a cited link and a referral visit are three separate observations. Keep a column for each."
+  },
+  {
+    "id": "product-discovery",
+    "topic": "shop",
+    "kind": "Walkthrough",
+    "name": "Can shoppers reach a product without the search box?",
+    "summary": "Walk through your store like a new customer and find products hidden behind filters or internal search.",
+    "target": "ecommerce-seo",
+    "source": "https://developers.google.com/search/docs/specialty/ecommerce/help-google-understand-your-ecommerce-site-structure",
+    "ref": "Google’s ecommerce navigation guide",
+    "intro": "Pick a product you want to sell more often. Now imagine the buyer knows what it does but has never heard its model name. What would they click first?",
+    "steps": [
+      [
+        "Start with the customer’s words",
+        "A shopper looking for a work bag might start with “laptop bags” rather than a collection named after a season. Write down the labels they see from the home page to the product."
+      ],
+      [
+        "Follow real links",
+        "Check whether the product can be reached through a category and ordinary product links. If it only appears after typing a model number into site search, give it a permanent route through a relevant collection."
+      ],
+      [
+        "Test the next decision",
+        "A shopper looking for a 15-inch bag needs the laptop compartment size. Put that detail on the product page and use it in the category comparison when it helps narrow the choice."
+      ],
+      [
+        "Check the trip back",
+        "Open a product link in a fresh browser tab as if a friend sent it. Suppose the bag looks right, but it’s too small. Is there a clear way to see the next size or get back to the laptop bag collection? A visitor arriving from search may never see your homepage. Give that person a way to keep shopping without starting again."
+      ]
+    ],
+    "take": "Repeat the test with a best seller, a new item and an older product. A navigation gap often affects a whole group of products."
+  },
+  {
+    "id": "buyer-questions",
+    "topic": "ai",
+    "kind": "Before & after",
+    "name": "Turn a repeated sales question into a useful product answer",
+    "summary": "See how a vague exchange policy becomes an answer a customer can use before checkout.",
+    "target": "aeo",
+    "intro": "When the same question appears in your inbox every week, read the page the customer saw just before sending it. That’s often where the answer belongs. Here’s a fictional clothing store example.",
+    "steps": [
+      [
+        "The question",
+        "“Can I exchange a discounted shirt if the size is wrong?” The customer wants to understand the risk before placing an order."
+      ],
+      [
+        "Before",
+        "“We want you to be happy with every purchase. Please contact customer care for details.” The shopper still has to leave the page and wait for a reply."
+      ],
+      [
+        "After",
+        "“Yes. Exchange an unworn sale shirt within seven days of delivery. Keep the tags attached. Items marked final sale are excluded.” Put this short version next to the size selector and link it to the current exchange policy."
+      ]
+    ],
+    "take": "Confirm every condition with the person who handles exchanges. When a rule changes, update the policy and the short answer together."
+  },
+  {
+    "id": "better-enquiries",
+    "topic": "seo",
+    "kind": "Field note",
+    "name": "More organic clicks, fewer good enquiries. Where’s the gap?",
+    "summary": "Compare what visitors searched for with the jobs your sales team can actually take on.",
+    "target": "seo-consulting",
+    "intro": "A packaging supplier can double its enquiries and still leave the sales team with less work it can quote for. The difference may be as simple as order size.",
+    "steps": [
+      [
+        "Define one useful enquiry",
+        "In this example the factory accepts orders of 500 units or more. The team checks whether an enquiry includes a viable quantity, delivery area and required date."
+      ],
+      [
+        "Check where local enquiries come from",
+        "For a supplier that delivers only within Dhaka, a lead from outside the delivery area can look promising until the first call. Add a service area field to the enquiry form and compare the locations with the landing pages that generated the leads. If the mismatch starts on a local search page, put the delivery area next to the quote button."
+      ],
+      [
+        "Compare pages with sales notes",
+        "Review a sample of enquiries by landing page where attribution exists. Keep unknown sources separate. If an article on small gift orders attracts most of the unsuitable enquiries, look at what it promises."
+      ],
+      [
+        "Make the constraint visible",
+        "Show the minimum order near the enquiry button. Give wholesale buyers a place to enter their quantity. Compare qualified enquiries and accepted quotes before and after the change."
+      ],
+      [
+        "Do the arithmetic",
+        "Imagine that last month 12 of 60 enquiries were suitable. This month 16 of 40 were suitable. The team received 20 fewer messages but gained four more jobs it could quote for. I’d still check how many became paid orders and what those orders were worth. A higher qualification rate alone can hide a fall in revenue."
+      ]
+    ],
+    "take": "Fewer submissions can be a good outcome if the team receives more orders it can fulfil. Track both counts.",
+    "case": "education-agency-seo",
+    "caseName": "Organic clicks and qualified education enquiries"
+  }
+]

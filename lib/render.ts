@@ -1,3 +1,4 @@
+import {journal,outline,blockVisual} from './journal'
 import {missingPage} from './not-found'
 import {load} from 'cheerio'
 import sanitize from 'sanitize-html'
@@ -25,7 +26,7 @@ function custom(b:any,projects:any[]){
  return '<section class="cms '+b.theme+'"><h2>'+esc(b.title)+'</h2><div class="studio-columns">'+cards.filter((i:any)=>!i.hidden).map((i:any)=>{
  const body=(i.image?'<img alt="" src="'+esc(image(i.image))+'">':'')+'<p>'+esc(i.body)+'</p>'+(i.url?a({url:i.url,label:i.button||'Learn more'}).replace('<a ','<a class="studio-button" '):'')
  return b.type==='faq'?'<details><summary>'+esc(i.title)+'</summary>'+body+'</details>':'<article><h3>'+esc(i.title)+'</h3>'+body+'</article>'
- }).join('')+'</div>'+sanitize(b.html,{allowedTags:['p','h2','h3','ul','ol','li','strong','em','a','br','blockquote'],allowedAttributes:{a:['href']},allowedSchemes:['https','http','mailto']})+'</section>'
+ }).join('')+'</div>'+blockVisual(b)+sanitize(b.html,{allowedTags:['p','h2','h3','ul','ol','li','strong','em','a','br','blockquote'],allowedAttributes:{a:['href']},allowedSchemes:['https','http','mailto']})+'</section>'
 }
 export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,blocks:any[]}){
  const u=new URL(req.url)
@@ -64,8 +65,9 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  if(!preview&&!publicRecord(d))return missingPage()
  const blocks=(canvas?.blocks|| (await rows(sql`select data from page_sections s join records r on s.id=r.id where page_id=${rec.id} order by sort_order,s.id`)).map(r=>r.data)).filter(b=>b.visible&&!b.archived)
  const tpl=d.template?template(d.template,d):null
- const $=tpl?.$||load('<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main><h1></h1><div id="cms-slot"></div></main></body></html>')
- if(!tpl)$('h1').text(d.title)
+ const blog=!tpl&&['blog','post'].includes(d.format)?await journal(d,rec.id,blocks,base,u.searchParams.get('tag')||''):null
+ const $=blog?.$||tpl?.$||load('<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main><h1></h1><div id="cms-slot"></div></main></body></html>')
+ if(!tpl&&!blog)$('h1').text(d.title)
  const projects=(await rows(sql`select data from records where kind='projects'`)).map(r=>r.data).filter(publicRecord)
   .sort((a,b)=>Number(b.featured)-Number(a.featured)||a.order-b.order)
  if(rec.kind==='projects')$('#cms-slot').before('<article class="cms">'+[d.summary,d.challenge,d.solution,d.outcome,d.tags.join(' · ')].map(x=>'<p>'+esc(x)+'</p>').join('')+d.gallery.map((id:string)=>'<img src="/media/'+id+'">').join('')+(d.live?a({label:'Live site',url:d.live}):'')+(d.repo?a({label:'Repository',url:d.repo}):'')+'</article>')
@@ -87,7 +89,12 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   if(style.hideDesktop)node.addClass('studio-hide-desktop')
  }
  $('#cms-slot').remove()
- const links=settings.nav.length||settings.footer.length||settings.social.length||d.format==='blog'?await rows(sql`select id,data from records where kind in ('pages','projects')`):[]
+ if(blog&&d.format==='post')outline($)
+ if(d.slug===''&&$('#insights .head').length){
+  const archive=await one(sql`select data from records where slug='blog'`)
+  if(archive&&publicRecord(archive.data))$('#insights .head').append('<a class="btn" href="/blog">Browse all notes ↗</a>')
+ }
+ const links=settings.nav.length||settings.footer.length||settings.social.length?await rows(sql`select id,data from records where kind in ('pages','projects')`):[]
  const available=links.filter(r=>publicRecord(r.data))
  const resolve=(v:any)=>{
   if(!v.pageId)return v
@@ -115,14 +122,10 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
    }
    if(settings.social.length)$('#socials').html('<h3>Connect with me</h3>'+social)
   }else $('body').append('<footer class="studio-foot">'+columns+'<div>'+social+'</div></footer>')
- }else if(!tpl)$('body').append('<footer class="studio-foot">'+esc(settings.title)+' · <a href="/contact">Contact</a></footer>')
- if(!tpl){
+ }else if(!tpl&&!blog)$('body').append('<footer class="studio-foot">'+esc(settings.title)+' · <a href="/contact">Contact</a></footer>')
+ if(!tpl&&!blog){
   if(d.cover)$('h1').after('<img class="studio-cover" alt="" src="'+esc(image(d.cover))+'">')
   if(d.author)$('h1').after('<p>By '+esc(d.author)+'</p>')
-  if(d.format==='blog'){
-   const posts=available.filter(x=>x.data.format==='post').sort((a,b)=>b.data.publishAt.localeCompare(a.data.publishAt))
-   $('main').append(posts.map(({data:p})=>'<article class="cms"><h2>'+a({url:'/'+p.slug,label:p.title})+'</h2><p>'+esc(p.excerpt||p.seo.description)+'</p></article>').join(''))
-  }
  }
  const appearance=settings.appearance||{}
  const shared=`<style>
@@ -142,7 +145,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  .studio-columns{display:grid;gap:18px;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr))}
  @media(max-width:700px){.studio-columns{grid-template-columns:1fr}.studio-hide-mobile{display:none!important}}
  @media(min-width:701px){.studio-hide-desktop{display:none!important}}
- ${!tpl?'body{margin:0;background:#f8faf8;color:#142f2a;font:17px/1.6 system-ui}body>main{min-height:65vh}main>h1{font-size:clamp(34px,6vw,68px);letter-spacing:-.05em;line-height:1.1}.cms{padding:24px 0}.cms.dark,.cms.accent,.cms.light{padding:30px;border-radius:18px}.cms h2{font-size:1.8em;letter-spacing:-.04em;line-height:1.2}.cms article{min-width:0}':''}
+ ${!tpl&&!blog?'body{margin:0;background:#f8faf8;color:#142f2a;font:17px/1.6 system-ui}body>main{min-height:65vh}main>h1{font-size:clamp(34px,6vw,68px);letter-spacing:-.05em;line-height:1.1}.cms{padding:24px 0}.cms.dark,.cms.accent,.cms.light{padding:30px;border-radius:18px}.cms h2{font-size:1.8em;letter-spacing:-.04em;line-height:1.2}.cms article{min-width:0}':''}
  ${appearance.accent?'body{--accent:'+appearance.accent+'!important} .cms a:not(.studio-button),.accent:not(.cms){color:'+appearance.accent+'!important}':''}
  ${appearance.background?'body{background:'+appearance.background+'!important}':''}
  ${appearance.ink?'body{color:'+appearance.ink+'!important}':''}
@@ -154,10 +157,11 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  $('img').each((_,el)=>{const m=media.find(m=>'/media/'+m.id===$(el).attr('src'))?.data;if(m)$(el).attr('alt',m.alt).attr('style','object-position:'+m.x*100+'% '+m.y*100+'%')})
  const seo=d.seo,canonical=preferred(base,d),title=seo.title||d.title
  $('title,link[rel=canonical],meta[name=description],meta[name=robots],meta[property^="og:"],meta[name^="twitter:"],script[type="application/ld+json"]').remove()
- const graph=[seo.schema,seo.person&&{'@context':'https://schema.org','@type':'Person',name:seo.person,url:canonical},seo.faq.length&&{'@context':'https://schema.org','@type':'FAQPage',mainEntity:seo.faq.map((f:any)=>({'@type':'Question',name:f.question,acceptedAnswer:{'@type':'Answer',text:f.answer}}))},(rec.kind==='projects'||seo.answer)&&{'@context':'https://schema.org','@type':'CreativeWork',name:title,description:seo.answer||d.summary,spatialCoverage:seo.location,url:canonical}].filter(Boolean)
+ const graph=[blog?.schema,seo.schema,seo.person&&{'@context':'https://schema.org','@type':'Person',name:seo.person,url:canonical},seo.faq.length&&{'@context':'https://schema.org','@type':'FAQPage',mainEntity:seo.faq.map((f:any)=>({'@type':'Question',name:f.question,acceptedAnswer:{'@type':'Answer',text:f.answer}}))},(rec.kind==='projects'||seo.answer)&&{'@context':'https://schema.org','@type':'CreativeWork',name:title,description:seo.answer||d.summary,spatialCoverage:seo.location,url:canonical}].filter(Boolean)
  let og=''
- if(seo.image){try{og=new URL(image(seo.image),base).href}catch{}}
- $('head').append('<title>'+esc(title)+'</title><link rel="canonical" href="'+esc(canonical)+'">'+Object.entries({description:seo.description,robots:preview?'noindex':seo.robots,'og:type':rec.kind==='projects'?'article':'website','og:title':title,'og:url':canonical,'og:description':seo.description,'og:image':og,'twitter:card':'summary_large_image','twitter:image':og,'og:site_name':settings.title}).map(([k,v])=>'<meta '+(k.startsWith('og:')?'property':'name')+'="'+k+'" content="'+esc(v)+'">').join('')+'<script type="application/ld+json">'+js(graph)+'</script>')
+ const socialImage=seo.image||(blog&&(d.heroImage||d.cover))
+ if(socialImage){try{og=new URL(image(socialImage),base).href}catch{}}
+ $('head').append('<title>'+esc(title)+'</title><link rel="canonical" href="'+esc(canonical)+'">'+Object.entries({description:seo.description,robots:preview?'noindex':seo.robots,'og:type':rec.kind==='projects'||d.format==='post'?'article':'website','og:title':title,'og:url':canonical,'og:description':seo.description,'og:image':og,'twitter:card':'summary_large_image','twitter:image':og,'og:site_name':settings.title}).map(([k,v])=>'<meta '+(k.startsWith('og:')?'property':'name')+'="'+k+'" content="'+esc(v)+'">').join('')+'<script type="application/ld+json">'+js(graph)+'</script>')
  if(settings.favicon){$('link[rel=icon]').remove();$('head').append('<link rel="icon" href="'+esc(image(settings.favicon))+'">')}
  if(settings.analytics&&!preview&&process.env.INDEXABLE==='true')$('head').append('<script async src="https://www.googletagmanager.com/gtag/js?id='+settings.analytics+'"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config",'+js(settings.analytics)+')</script>')
  $('head').append('<style>.cms,body>main:not(#main){max-width:1200px;margin:auto;padding:4vw;font:18px/1.6 system-ui}.cms img{max-width:100%}.dark{background:#102f3e;color:white}.light{background:white;color:#102f3e}.accent{background:#d6f77c}.cms a{color:inherit;text-decoration:underline}.cmsSend{padding:12px 18px;background:#007963;color:white;border-radius:20px}</style>')

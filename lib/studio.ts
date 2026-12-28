@@ -111,6 +111,8 @@ export async function writeDocument(user: Actor, input: any, request: Request) {
     )
       requireOK(!page.publishAt || Date.parse(page.publishAt) <= Date.now(), 409)
     const data = { ...page, status: intent === 'publish' ? 'PUBLISHED' : 'DRAFT', archived: false }
+    if(intent==='publish' && page.format==='post' && !data.publishAt)
+      data.publishAt=live.publishAt||new Date().toISOString()
     const result = await change(t, user, { kind: 'pages', id, version, data }, false, prior)
     for (let i = 0; i < Math.max(current.length, clean.length); i++) {
       const row = current[i],
