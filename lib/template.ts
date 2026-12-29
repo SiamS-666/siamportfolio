@@ -1,5 +1,6 @@
 import {load} from 'cheerio'
-import {readFileSync,existsSync} from 'node:fs'
+import {source,scrollScript} from './performance'
+import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {parseExpressionAt} from 'acorn'
 import {blank,portrait} from './model'
@@ -8,7 +9,7 @@ export const safe=(s:string)=>/^([\w.-]+(?:\/|$)|https?:\/\/|mailto:|tel:|[/?#])
 function literal(n:any):any{if(n.type==='ArrayExpression')return n.elements.map(literal);if(n.type==='Literal')return n.value;throw Error('Unexpected array data')}
 export function template(name:string,page?:any){
  if(!/^(?:index|[a-z0-9-]+(?:\/[a-z0-9-]+)*\/index)\.html$/.test(name))throw Error('Invalid template')
- const $=load(readFileSync(join('templates',name),'utf8'))
+ const $=load(source(name))
  // Match the supplied homepage Strategist portrait dimensions, without touching the hero.
  if(name==='index.html')$('head').append(`<style id="strategist-portrait-size">
  #profile .portrait-group{max-width:425px}
@@ -36,7 +37,7 @@ export function template(name:string,page?:any){
   if(name==='index.html'&&code.includes('function generateAi(')){
    // Keep the real current-page menu state; scrolling must not select other menus.
    code=code.replace(/const navTargets=[\s\S]*?let current='',framePending=false;/,'let framePending=false;')
-    .replace(/ const point=Math\.min\(320,innerHeight\*\.4\);[\s\S]*?(?= \$\('#progress'\)\.style\.width)/,'')
+    .replace(/function updateProgress\(\)\{[\s\S]*?(?=function scheduleUpdate\()/,()=>scrollScript)
     .replace("let brandDelay;","")
     .replace("$('#labForm').onsubmit","let brandDelay; if($('#labForm')){ $('#labForm').onsubmit")
     .replace(/^generateAi\(false\);/m,'generateAi(false); }')

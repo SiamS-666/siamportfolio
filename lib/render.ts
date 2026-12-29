@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto'
+import {optimizePublicPage} from './performance'
 import {sharedChrome} from './site-chrome'
 import {preferred,breadcrumb,cleanGraph,normalizedUrl} from './site-seo'
 import {maintenancePage} from './maintenance-page'
@@ -32,14 +34,22 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  if(slug.startsWith('static/')){
   const n=slug.slice(7),mime:any={'.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.webp':'image/webp','.png':'image/png'}
   if(!/^[\w/-]+\.[\w]+$/.test(n)||!mime[extname(n)])return missing()
-  try{return new Response(new Uint8Array(await readFile('templates/'+n)),{headers:{'Content-Type':mime[extname(n)]}})}catch{return missing()}
+  try{
+   const bytes=await readFile('templates/'+n)
+   const tag='"'+createHash('sha256').update(bytes).digest('base64url')+'"'
+   const headers={'Content-Type':mime[extname(n)],'Cache-Control':n.endsWith('.woff2')?'public,max-age=604800':'public,no-cache',ETag:tag}
+   if(req.headers.get('if-none-match')===tag)return new Response(null,{status:304,headers})
+   return new Response(new Uint8Array(bytes),{headers})
+  }catch{return missing()}
  }
  if(slug.startsWith('media/')||slug==='siam-samin.webp'){
   const id=slug==='siam-samin.webp'?portrait:slug.slice(6)
   if(!uid.test(id))return missing()
   const m=await one(sql`select data from records where kind='media' and id=${id}`)
   if(!m||m.data.archived)return missing()
-  return new Response(new Uint8Array(await readAsset(m.data.key)),{headers:{'Content-Type':'image/webp','Cache-Control':'no-cache'}})
+  const headers={'Content-Type':'image/webp','Cache-Control':'private,no-cache',ETag:'"'+m.data.key+'"'}
+  if(req.headers.get('if-none-match')===headers.ETag)return new Response(null,{status:304,headers})
+  return new Response(new Uint8Array(await readAsset(m.data.key)),{headers})
  }
  const settings=(await one(sql`select data from records where kind='site_settings'`))?.data
  if(!settings)return missingPage()
@@ -208,6 +218,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  </style>`)
  $('form#brief,form#project').append('<input hidden name="trap" tabindex="-1" autocomplete="off"><p>Send to Siam stores your details for a response.</p><button type="button" class="cmsSend">Send to Siam</button><output aria-live="polite"></output>')
  $('body').append('<script>document.querySelectorAll(".cmsSend").forEach(b=>b.onclick=async()=>{const f=b.form;if(!f.reportValidity())return;b.disabled=true;const out=b.nextElementSibling;try{const r=await fetch("/api/cms/inquiry",{method:"POST",headers:{"Content-Type":"application/json","X-CMS":"1"},body:JSON.stringify(Object.fromEntries([...new Set(new FormData(f).keys())].map(k=>[k,new FormData(f).getAll(k).join(", ")])))});if(!r.ok)throw Error();out.textContent="Received. Thank you."}catch{out.textContent="Unable to send. Please use email.";b.disabled=false}})</script>')
+ if(!canvas)optimizePublicPage($)
  if(canvas){
   $('script,iframe,object,embed,base,meta[http-equiv],.intro').remove()
   $('body').addClass('ready no-motion')
