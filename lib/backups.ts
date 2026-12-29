@@ -1,3 +1,4 @@
+import {conversations} from './sia-state'
 import { randomUUID, createHash } from 'node:crypto'
 import { gzip, gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
@@ -29,7 +30,7 @@ export async function snapshot(reason: string) {
     const records = await rows(sql`select * from records`, t)
     const revisions = await rows(sql`select * from content_revisions`, t)
     const redirects = await rows(sql`select slug,target from redirects`, t)
-    return { format: 1, records, revisions, redirects, files: {} as Record<string, string> }
+    return { format: 1, records, revisions, redirects, chats:await conversations(t), files: {} as Record<string, string> }
   })
   const assets = data.records.filter((r) => r.kind === 'media')
   requireOK(assets.reduce((s, r) => s + r.data.size, 0) <= 64000000, 413)

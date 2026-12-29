@@ -47,8 +47,8 @@ export function Backups() {
           {list.length ? date(list[0].time) : 'No backup yet'}
         </div>
         <p>
-          Includes CMS records, private inquiries, revisions, redirects and current media up to 64 MB
-          combined. Download a copy and store it securely off-site. Keep the application code, accounts and
+          Includes CMS records, private inquiries, Sia conversations, revisions, redirects and current media up to 64 MB
+          combined. Download a copy and store it securely off-site. Chat copies remain until you delete their backups. Keep Sia settings, the application code, accounts and
           server configuration backed up separately.
         </p>
         <p>

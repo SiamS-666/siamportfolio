@@ -1,3 +1,6 @@
+import {restoreChats} from '../../../../lib/sia-state'
+import {chatRequest,siaAdmin,maintainSia} from '../../../../lib/sia'
+import {after} from 'next/server'
 import {importArchive,snapshot,backups,archive,restoreSource,removeBackup} from '../../../../lib/backups'
 import {workspace,documentFor,writeDocument,manage} from '../../../../lib/studio'
 import {initialize} from '../../../../lib/bootstrap'
@@ -40,6 +43,12 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
    const sid=action==='login'?await login(r):(await logout(r),'')
    const res=ok({success:true});res.cookies.set('session',sid,{path:'/',httpOnly:true,secure:secure(),sameSite:'strict',maxAge:sid?28800:0});return res
   }
+  if(action==='sia-chat'){
+   requireOK(r.headers.get('content-type')?.startsWith('application/json')&&Number(r.headers.get('content-length')||0)<10000,413)
+   const result=await chatRequest(await r.json(),ip(r))
+   after(()=>maintainSia().catch(()=>{}))
+   return ok(result)
+  }
   if(action==='inquiry'){
    await limit('contact:'+ip(r),8)
    const b=z.record(z.string().max(50),z.string().max(1500)).parse(await r.json())
@@ -49,6 +58,12 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
   }
  }
  const user=await actor(r),admin=user.role==='ADMIN'
+ if(action==='sia'){
+  requireOK(admin,403)
+  const result=await siaAdmin(user,post?await r.json():undefined)
+  if(!post)after(()=>maintainSia().catch(()=>{}))
+  return ok(result)
+ }
  if(!post){
   if(action==='workspace')return ok(await workspace(user))
   if(action==='document')return ok(await documentFor(q.get('id')||''))
@@ -126,6 +141,7 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
     }
     await change(t,user,m,true)
    }
+   if(saved||compressed)await restoreChats(t,source.chats)
    if(saved||compressed)for(const redirect of source.redirects||[]){
     if(!await one(sql`select id from records where slug=${redirect.slug}`,t))
      await t.execute(sql`insert into redirects(slug,target) values(${redirect.slug},${redirect.target}) ${isMySQL()?sql`on duplicate key update target=values(target)`:sql`on conflict(slug) do update set target=excluded.target`}`)
@@ -144,6 +160,6 @@ const missing=()=>new Response(null,{status:404})
 export async function GET(r:NextRequest,c:{params:Promise<{action:string}>}){
  try{return await run(r,c)}catch(e:any){
  const code=e.status||(['23503','23505','ER_DUP_ENTRY','ER_ROW_IS_REFERENCED_2','ER_NO_REFERENCED_ROW_2','ER_LOCK_DEADLOCK'].includes(e.cause?.code||e.code)?409:e instanceof z.ZodError?422:400)
- return NextResponse.json({error:e instanceof z.ZodError?e.issues.slice(0,3).map(x=>x.path.join('.')+' '+x.message).join(', '):({401:'Sign in again or check credentials',403:'Permission denied',409:'Conflict or dependency. Reload before retrying.',429:'Rate limit reached'} as any)[code]||'Request failed'},{status:code,headers:{'Cache-Control':'no-store'}})
+ return NextResponse.json({error:e instanceof z.ZodError?e.issues.slice(0,3).map(x=>x.path.join('.')+' '+x.message).join(', '):({401:'Sign in again or check credentials',403:'Permission denied',502:'Connection failed. Check saved credentials, provider limits and sender verification.',409:'Conflict or dependency. Reload before retrying.',429:'Rate limit reached'} as any)[code]||'Request failed'},{status:code,headers:{'Cache-Control':'no-store'}})
  }}
 export const POST=GET

@@ -21,6 +21,7 @@ export async function workspace(user: Actor) {
   return {
     user,
     pages,
+    siaCount:admin?await one(isMySQL()?sql`select count(*) as n from sia_state where k like 'chat:%' and json_unquote(json_extract(data,'$.read'))='false' and json_unquote(json_extract(data,'$.archived'))='false'`:sql`select count(*) as n from sia_state where k like 'chat:%' and data->>'read'='false' and data->>'archived'='false'`).then(r=>Number(r.n)).catch(()=>0):0,
     authors: settings?.data.authors || [],
     settings: admin ? settings : null,
     indexable: process.env.INDEXABLE === 'true',

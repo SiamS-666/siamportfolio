@@ -1,3 +1,4 @@
+import {read as readSia} from './sia-state'
 import {createHash} from 'node:crypto'
 import {optimizePublicPage} from './performance'
 import {sharedChrome} from './site-chrome'
@@ -60,7 +61,8 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   }
   return new Response(body,{headers})
  }
- const settings=(await one(sql`select data from records where kind='site_settings'`))?.data
+ const [site,sia]=await Promise.all([one(sql`select data from records where kind='site_settings'`),readSia('public').catch(()=>null)])
+ const settings=site?.data
  if(!settings)return missingPage()
  const base=new URL(settings.domain).origin,preview=slug==='preview'
  if(preview&&!canvas){
@@ -252,6 +254,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   if(parts.Head)$('head').append(parts.Head)
   if(parts.Body)$('body').prepend(parts.Body)
   if(parts.Footer)$('body').append(parts.Footer)
+  if(sia&&sia.mode!=="off")$("body").append($("<script></script>").attr({src:"/static/sia.js",defer:"","data-sia":JSON.stringify(sia)}))
  }
  return send($.html(),undefined,preview)
 }

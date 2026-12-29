@@ -71,6 +71,9 @@ import { Video, ContactRound } from 'lucide-react'
 import { Inbox as Mailbox, Directory, Asset, regular, category, authorName, fileType } from './Workspace'
 import { imagePath } from './widgets'
 import './workspace.css'
+import dynamic from 'next/dynamic'
+import {MessagesSquare,BookOpenText,Bot} from 'lucide-react'
+const Sia=dynamic(()=>import('./Sia'))
 import { Backups, Snippets } from './Controls'
 import { Ellipsis, CodeXml, HardDrive } from 'lucide-react'
 const nav: any[] = [
@@ -88,6 +91,9 @@ const nav: any[] = [
   ['', 'Global styles', Palette, true],
   ['Growth', 'Search & SEO', ChartNoAxesCombined, true],
   ['', 'Inquiries', Inbox, true],
+  ['AI assistant','Conversations',MessagesSquare,true],
+  ['','Knowledge & training',BookOpenText,true],
+  ['','AI settings',Bot,true],
   ['Administration', 'Users', Users, true],
   ['', 'Activity & revisions', History, true],
   ['', 'Maintenance mode', Wrench, true],
@@ -206,6 +212,7 @@ function Dashboard() {
         ))}
       </div>
       <section className="line pad pulseRow">
+        {admin&&<button onClick={()=>go('Conversations')}><MessagesSquare/> Sia chats · {ws.siaCount||0} unread</button>}
         <button className="primary" onClick={() => create('post')}>
           <FilePenLine /> Write post
         </button>
@@ -1496,7 +1503,10 @@ export default function Studio() {
     }
   }
   useEffect(() => {
-    refresh().catch((e) => (e.auth ? W(null) : Err(e.message)))
+    api('workspace').then(v=>{
+      W(v)
+      if(v.user.role==='ADMIN'&&new URLSearchParams(location.search).has('sia'))V('Conversations')
+    }).catch((e:any) => (e.auth ? W(null) : Err(e.message)))
     try {
       T(localStorage.getItem('studio-theme') === 'dark')
     } catch {}
@@ -1599,6 +1609,8 @@ export default function Studio() {
   const content =
     view === 'Dashboard' ? (
       <Dashboard />
+    ) : admin&&['Conversations','Knowledge & training','AI settings'].includes(view) ? (
+      <Sia view={view}/>
     ) : view === 'System & backups' ? (
       <Backups />
     ) : view === 'Code snippets' ? (

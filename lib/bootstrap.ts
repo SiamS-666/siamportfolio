@@ -1,3 +1,4 @@
+import {prepareSia} from './sia-state'
 import {editorialDefaults} from './editorial'
 import {indexFinishedPages} from './indexing-migration'
 import {migrateContact} from './contact-number'
@@ -80,6 +81,7 @@ async function prepare(){
   return next
  })
  usePreviewKey(key)
+ await prepareSia().catch(()=>console.error("Sia storage unavailable. Check database permissions."))
  await db.transaction(async t=>{await one(sql`select id from studio_state where id=true for update`,t);await editorialDefaults(t)}).catch(()=>console.error("Editorial defaults rolled back"))
  // Isolate the optional demo import so an asset failure cannot take the portfolio offline.
  try {
