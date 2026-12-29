@@ -19,7 +19,7 @@ function redact(s: string) {
     .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[email]')
     .replace(/\+?\d(?:[\s().-]*\d){8,18}/g, '[number]')
     .replace(/https?:\/\/[^\s?#]+[?#][^\s]*/gi, (v) => v.split(/[?#]/)[0])
-    .replace(/\b(?:sk-|gsk_|re_|Bearer )[^\s]{12,}/gi, '[secret]')
+    .replace(/\b(?:sk-|gsk_|re_|cfut_|cfat_|Bearer )[^\s]{12,}/gi, '[secret]')
 }
 function compact(s: string, n: number) {
   return redact(s).replace(/\s+/g, ' ').trim().slice(0, n)
@@ -133,7 +133,7 @@ async function references(path: string, query: string) {
   })
 }
 
-async function completion(c: any, provider: Provider, messages: { role: string; content: string }[]) {
+async function completion(c: any, provider: Provider, messages: { role: string; content: string }[], timeoutMs = 18000) {
   const cf = provider === 'cloudflare'
   const key = cf ? c.cfToken : c.groqKey
   if (!key || (cf && !/^[a-f0-9]{32}$/i.test(c.cfAccount))) throw Error('Sia provider not configured')
@@ -145,13 +145,14 @@ async function completion(c: any, provider: Provider, messages: { role: string; 
     method: 'POST',
     cache: 'no-store',
     redirect: 'error',
-    signal: AbortSignal.timeout(9000),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: (cf ? '@cf/openai/' : 'openai/') + model,
       messages,
       response_format: { type: 'json_object' },
-      ...(cf ? { max_tokens: 970 } : { max_completion_tokens: 970, reasoning_effort: 'low' }),
+      reasoning_effort: 'low',
+      ...(cf ? { max_tokens: 1400 } : { max_completion_tokens: 1400 }),
     }),
   })
   if (!res.ok) throw Error('Sia provider unavailable')
@@ -213,13 +214,17 @@ Approved client-facing facts: ${compact(knowledge, 3600)}
 Public sources: ${JSON.stringify(pages)}`
   const primary: Provider = config.provider === 'groq' ? 'groq' : 'cloudflare'
   const targets: Provider[] = [primary]
-  if (config.fallback) targets.push(primary === 'cloudflare' ? 'groq' : 'cloudflare')
+  const secondary = primary === 'cloudflare' ? 'groq' : 'cloudflare'
+  const hasBackup = secondary === 'cloudflare' ? config.cfAccount && config.cfToken : config.groqKey
+  if (config.fallback && hasBackup) targets.push(secondary)
+  // Leave time for the database and network inside the widget's 25-second deadline.
+  const timeoutMs = targets.length === 1 ? 18000 : 10000
   for (const provider of targets) {
     try {
       const { sources, answer, ...result } = await completion(config, provider, [
         { role: 'system', content: instructions },
         ...history,
-      ])
+      ], timeoutMs)
       const links = pages
         .filter((p) => sources.includes(p.source))
         .slice(0, 2)
