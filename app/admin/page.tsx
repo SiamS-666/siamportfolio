@@ -67,15 +67,18 @@ import {
   format,
 } from './widgets'
 import './studio.css'
-import {Video,ContactRound} from 'lucide-react'
-import {Inbox as Mailbox,Directory,Asset,regular,category,authorName,fileType} from './Workspace'
-import {imagePath} from './widgets'
+import { Video, ContactRound } from 'lucide-react'
+import { Inbox as Mailbox, Directory, Asset, regular, category, authorName, fileType } from './Workspace'
+import { imagePath } from './widgets'
 import './workspace.css'
+import { Backups, Snippets } from './Controls'
+import { Ellipsis, CodeXml, HardDrive } from 'lucide-react'
 const nav: any[] = [
   ['Workspace', 'Dashboard', LayoutDashboard],
   ['', 'Pages', Files],
   ['', 'Blog posts', Newspaper],
-  ['', 'Authors', ContactRound,true],
+  ['', 'Write post', FilePenLine],
+  ['', 'Authors', ContactRound, true],
   ['', 'Case studies', BriefcaseBusiness],
   ['', 'Projects', Layers],
   ['', 'Categories', FolderOpen],
@@ -89,10 +92,12 @@ const nav: any[] = [
   ['', 'Activity & revisions', History, true],
   ['', 'Maintenance mode', Wrench, true],
   ['', 'Site settings', Settings2, true],
+  ['', 'Code snippets', CodeXml, true],
+  ['', 'System & backups', HardDrive, true],
   ['', 'Import & export', ArchiveRestore, true],
 ]
 const model: any = {
-  Videos:'media',
+  Videos: 'media',
   'Media library': 'media',
   Projects: 'projects',
   Categories: 'categories',
@@ -107,7 +112,9 @@ const labels: any = {
   blog: 'Blog index',
 }
 const badge = (r: any) => (
-  <span className={'badge ' + status(r.data)}>{r.data.trashed?'Trash':r.hasDraft&&!r.data.archived ? 'Live + draft' : status(r.data)}</span>
+  <span className={'badge ' + status(r.data)}>
+    {r.data.trashed ? 'Trash' : r.hasDraft && !r.data.archived ? 'Live + draft' : status(r.data)}
+  </span>
 )
 function Title({ title, desc, children }: any) {
   return (
@@ -133,11 +140,11 @@ function UploadButton({ id, accept }: any) {
   return (
     <label className="file">
       <Upload />
-      {id ? 'Replace' : accept==='video/mp4'?'Upload MP4':'Upload files'}
+      {id ? 'Replace' : accept === 'video/mp4' ? 'Upload MP4' : 'Upload files'}
       <input
         type="file"
         multiple={!id}
-        accept={accept||'image/png,image/webp,image/avif,image/jpeg,application/pdf,video/mp4'}
+        accept={accept || 'image/png,image/webp,image/avif,image/jpeg,application/pdf,video/mp4'}
         onChange={(e) => {
           const files = Array.from(e.target.files || [])
           e.target.value = ''
@@ -153,13 +160,18 @@ function UploadButton({ id, accept }: any) {
 }
 function Dashboard() {
   const { ws, go, open, create, admin } = useUI()
-  const pages = ws.pages,
+  const pages = ws.pages.filter((r: any) => !r.data.archived),
     home = pages.find((r: any) => !r.data.slug)
   const recent = pages.slice(0, 6),
     live = pages.filter((p: any) => status(p.data) === 'Published').length
   const count = pages.filter((p: any) => p.hasDraft || status(p.data) === 'Draft').length
   const stats: any[] = [
-    ['Pages', pages.filter(regular).length, pages.filter(regular).filter((p:any)=>status(p.data)==='Published').length+' published', Files],
+    [
+      'Pages',
+      pages.filter(regular).length,
+      pages.filter(regular).filter((p: any) => status(p.data) === 'Published').length + ' published',
+      Files,
+    ],
     ['Blog posts', pages.filter((p: any) => format(p.data) === 'post').length, 'Articles', Newspaper],
     ['Media library', ws.media.length, 'Files', Images],
     admin
@@ -193,11 +205,47 @@ function Dashboard() {
           </button>
         ))}
       </div>
+      <section className="line pad pulseRow">
+        <button className="primary" onClick={() => create('post')}>
+          <FilePenLine /> Write post
+        </button>
+        <button onClick={() => go('Blog posts')}>
+          {pages.filter((x: any) => format(x.data) === 'post' && status(x.data) === 'Scheduled').length}{' '}
+          scheduled posts
+        </button>
+        <button onClick={() => go('Case studies')}>
+          {pages.filter((x: any) => format(x.data) === 'case' && status(x.data) === 'Published').length}{' '}
+          published case studies
+        </button>
+        {admin && (
+          <>
+            <button onClick={() => go('Inquiries')}>
+              {
+                ws.leads.filter(
+                  (x: any) =>
+                    !x.data.archived &&
+                    x.data.followUp &&
+                    x.data.followUp <= new Date(Date.now() + 21600000).toISOString().slice(0, 10) &&
+                    !['Won', 'Closed'].includes(x.data.stage),
+                ).length
+              }{' '}
+              follow-ups due
+            </button>
+            <button onClick={() => go('Search & SEO')}>
+              {
+                pages.filter((x: any) => status(x.data) === 'Published' && /noindex/i.test(x.data.seo.robots))
+                  .length
+              }{' '}
+              published with noindex
+            </button>
+          </>
+        )}
+      </section>
       <div className="dash-grid">
         <div>
           <section>
             <div className="cardhead">
-              <h2>Recent pages</h2>
+              <h2>Recent content</h2>
               <button className="text" onClick={() => go('Pages')}>
                 All pages <ArrowRight />
               </button>
@@ -228,16 +276,23 @@ function Dashboard() {
                 </button>
               </div>
               {ws.leads.length ? (
-                ws.leads.slice(0, 3).map((r: any) => (
-                  <button key={r.id} className="recent" onClick={() => go('Inquiries')}>
-                    <Mail />
-                    <span className="maincell">
-                      <b>{r.data.title}</b>
-                      <small>{r.data.message}</small>
-                    </span>
-                    {r.data.stage || 'New'}
-                  </button>
-                ))
+                ws.leads
+                  .filter((x: any) => !x.data.archived)
+                  .sort(
+                    (a: any, b: any) =>
+                      Date.parse(b.data.receivedAt || b.updated) - Date.parse(a.data.receivedAt || a.updated),
+                  )
+                  .slice(0, 3)
+                  .map((r: any) => (
+                    <button key={r.id} className="recent" onClick={() => go('Inquiries', r.id)}>
+                      <Mail />
+                      <span className="maincell">
+                        <b>{r.data.title}</b>
+                        <small>{r.data.message}</small>
+                      </span>
+                      {r.data.stage || 'New'}
+                    </button>
+                  ))
               ) : (
                 <Empty text="New form submissions will appear here." />
               )}
@@ -333,53 +388,89 @@ function Dashboard() {
   )
 }
 function Library({ view }: any) {
-  const { ws, open, admin, run, create, mutate, edit, duplicate, go, notify } = useUI()
-  const [sort,Sort]=useState('Recently updated'),[cat,Cat]=useState(''),[writer,Writer]=useState(''),[type,Type]=useState(view==='Videos'?'Videos':'All files')
-  const posts=view==='Blog posts',cases=view==='Case studies'
+  const { ws, open, admin, run, create, mutate, edit, duplicate, go, notify, refresh } = useUI()
+  const [sort, Sort] = useState('Recently updated'),
+    [cat, Cat] = useState(''),
+    [writer, Writer] = useState(''),
+    [type, Type] = useState(view === 'Videos' ? 'Videos' : 'All files')
+  const [active, choose] = useState<any>(null)
+  const posts = view === 'Blog posts',
+    cases = view === 'Case studies'
   const [q, Q] = useState(''),
     [filter, F] = useState('All'),
     [selected, S] = useState<string[]>([]),
     [limit, L] = useState(25)
   const pages = !!actions[view],
-    media = view === 'Media library'||view==='Videos',
+    media = view === 'Media library' || view === 'Videos',
     leads = view === 'Inquiries',
     kind = model[view] || 'pages'
   const rows = pages
-    ? ws.pages.filter((r: any) => view === 'Pages' ? regular(r) : format(r.data) === actions[view])
+    ? ws.pages.filter((r: any) => (view === 'Pages' ? regular(r) : format(r.data) === actions[view]))
     : leads
       ? ws.leads
-      : ws[kind].filter((r:any)=>!media||type==='All files'||fileType(r.data)===type)
+      : ws[kind].filter((r: any) => !media || type === 'All files' || fileType(r.data) === type)
   const options = pages
-    ? ['All', 'Published', 'Draft', 'Scheduled', 'Archived',...(posts?['Trash']:[])]
+    ? ['All', 'Published', 'Draft', 'Scheduled', 'Archived', 'Trash']
     : leads
       ? ['All', 'Unread', 'New', 'Contacted', 'Qualified', 'Won', 'Closed', 'Archived']
       : ['All', 'Archived']
   const match = (r: any, f: string) =>
-    f==='Trash'?!!r.data.trashed:r.data.trashed?false:f === 'Archived'
-      ? r.data.archived || r.data.status === 'ARCHIVED'
-      : !r.data.archived &&
-        (f === 'All' ||
-          (pages
-            ? status(r.data) === f || (f === 'Draft' && r.hasDraft)
-            : leads
-              ? f === 'Unread'
-                ? !r.data.read
-                : (r.data.stage || 'New') === f
-              : false))
+    f === 'Trash'
+      ? !!r.data.trashed
+      : r.data.trashed
+        ? false
+        : f === 'Archived'
+          ? r.data.archived || r.data.status === 'ARCHIVED'
+          : !r.data.archived &&
+            (f === 'All' ||
+              (pages
+                ? status(r.data) === f || (f === 'Draft' && r.hasDraft)
+                : leads
+                  ? f === 'Unread'
+                    ? !r.data.read
+                    : (r.data.stage || 'New') === f
+                  : false))
   const showing = rows.filter(
     (r: any) =>
-      match(r, filter) && (!cat||category(r.data)===cat)&&(!writer||authorName(r.data,ws)===writer)&&
+      match(r, filter) &&
+      (!cat || category(r.data) === cat) &&
+      (!writer || authorName(r.data, ws) === writer) &&
       [r.data.title, r.data.slug, r.data.email, r.data.message]
         .join(' ')
         .toLowerCase()
         .includes(q.toLowerCase()),
   )
-  const links=view==='Media library'&&filter==='All'&&['Videos','All files'].includes(type)
-    ? (ws.settings?.data.videos||[]).filter((v:any)=>!v.hidden&&[v.title,v.label].join(' ').toLowerCase().includes(q.toLowerCase())):[]
-  const stamp=(r:any)=>Date.parse(r.data.publishAt||r.data.createdAt||r.updated)||0
-  showing.sort((a:any,b:any)=>sort==='Title A–Z'?a.data.title.localeCompare(b.data.title):sort==='Title Z–A'?b.data.title.localeCompare(a.data.title):sort==='Newest'?stamp(b)-stamp(a):sort==='Oldest'?stamp(a)-stamp(b):Date.parse(b.updated)-Date.parse(a.updated))
-  const choices=(get:(r:any)=>string)=>Array.from(new Set<string>(rows.map(get))).sort().map(x=><option key={x}>{x}</option>)
-  const trash=(rs:any[],flag:boolean)=>{if(confirm(flag?'Move selected posts to Trash?':'Restore posts to their previous publication status?'))run(async()=>{await mutate(rs.map(r=>({kind:'pages',id:r.id,version:r.version,trash:flag})));S([])})}
+  const links =
+    view === 'Media library' && filter === 'All' && ['Videos', 'All files'].includes(type)
+      ? (ws.settings?.data.videos || []).filter(
+          (v: any) => !v.hidden && [v.title, v.label].join(' ').toLowerCase().includes(q.toLowerCase()),
+        )
+      : []
+  const stamp = (r: any) => Date.parse(r.data.publishAt || r.data.createdAt || r.updated) || 0
+  showing.sort((a: any, b: any) =>
+    sort === 'Title A–Z'
+      ? a.data.title.localeCompare(b.data.title)
+      : sort === 'Title Z–A'
+        ? b.data.title.localeCompare(a.data.title)
+        : sort === 'Newest'
+          ? stamp(b) - stamp(a)
+          : sort === 'Oldest'
+            ? stamp(a) - stamp(b)
+            : Date.parse(b.updated) - Date.parse(a.updated),
+  )
+  const choices = (get: (r: any) => string) =>
+    Array.from(new Set<string>(rows.map(get)))
+      .sort()
+      .map((x) => <option key={x}>{x}</option>)
+  const trash = (rs: any[], flag: boolean) => {
+    if (
+      confirm(flag ? 'Move selected items to Trash?' : 'Restore items to their previous publication status?')
+    )
+      run(async () => {
+        await mutate(rs.map((r) => ({ kind: 'pages', id: r.id, version: r.version, trash: flag })))
+        S([])
+      })
+  }
   const chosen = showing.filter((r: any) => selected.includes(r.id))
   const protect = (r: any) =>
     (kind === 'pages' && !r.data.slug) ||
@@ -411,11 +502,11 @@ function Library({ view }: any) {
                 ? 'Open any page to edit its content, layout and search appearance.'
                 : view === 'Projects'
                   ? 'Manage work shown in project list sections.'
-                  : 'Organize project categories.'
+                  : 'Manage categories for blog posts, case studies and projects. Existing article labels stay intact when you rename a category.'
         }
       >
         {media ? (
-          <UploadButton accept={view==='Videos'?'video/mp4':undefined}/>
+          <UploadButton accept={view === 'Videos' ? 'video/mp4' : undefined} />
         ) : leads ? (
           <button
             onClick={() =>
@@ -438,7 +529,7 @@ function Library({ view }: any) {
                   View blog ↗
                 </a>
                 <button onClick={() => open(ws.pages.find((r: any) => r.data.slug === 'blog'))}>
-                  Edit archive
+                  Edit blog hub
                 </button>
               </>
             )}
@@ -447,12 +538,19 @@ function Library({ view }: any) {
             )}
             <button className="primary" onClick={add}>
               <Plus />
-              Add {pages ? labels[actions[view]].toLowerCase() : view === 'Projects' ? 'project' : 'category'}
+              {posts
+                ? 'Write post'
+                : 'Add ' +
+                  (pages
+                    ? labels[actions[view]].toLowerCase()
+                    : view === 'Projects'
+                      ? 'project'
+                      : 'category')}
             </button>
           </>
         )}
       </Title>
-      {view==='Videos'&&admin&&<Directory videos/>}
+      {view === 'Videos' && admin && <Directory videos />}
       <section className="library">
         <div className="line sorting">
           <div className="tabs">
@@ -469,7 +567,8 @@ function Library({ view }: any) {
               </button>
             ))}
           </div>
-          </div><div className="line sorting filters">
+        </div>
+        <div className="line sorting filters">
           <input
             type="search"
             aria-label="Search records"
@@ -477,25 +576,160 @@ function Library({ view }: any) {
             value={q}
             onChange={(e) => Q(e.target.value)}
           />
-          {(posts||cases)&&<select aria-label="Filter category" value={cat} onChange={e=>Cat(e.target.value)}><option value="">All categories</option>{choices(r=>category(r.data))}</select>}
-          {posts&&<select aria-label="Filter author" value={writer} onChange={e=>Writer(e.target.value)}><option value="">All authors</option>{choices(r=>authorName(r.data,ws))}</select>}
-          {media&&view!=='Videos'&&<select aria-label="File type" value={type} onChange={e=>Type(e.target.value)}>{['All files','Images','Documents','Videos'].map(t=><option key={t}>{t}</option>)}</select>}
-          <select aria-label="Sort records" value={sort} onChange={e=>Sort(e.target.value)}>{['Recently updated','Newest','Oldest','Title A–Z','Title Z–A'].map(t=><option key={t}>{t}</option>)}</select>
-          {posts&&admin&&<button onClick={()=>go('Activity & revisions')}><History/>Activity & revisions</button>}
+          {(posts || cases) && (
+            <select aria-label="Filter category" value={cat} onChange={(e) => Cat(e.target.value)}>
+              <option value="">All categories</option>
+              {choices((r) => category(r.data))}
+            </select>
+          )}
+          {posts && (
+            <select aria-label="Filter author" value={writer} onChange={(e) => Writer(e.target.value)}>
+              <option value="">All authors</option>
+              {choices((r) => authorName(r.data, ws))}
+            </select>
+          )}
+          {media && view !== 'Videos' && (
+            <select aria-label="File type" value={type} onChange={(e) => Type(e.target.value)}>
+              {['All files', 'Images', 'Documents', 'Videos'].map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          )}
+          <select aria-label="Sort records" value={sort} onChange={(e) => Sort(e.target.value)}>
+            {['Recently updated', 'Newest', 'Oldest', 'Title A–Z', 'Title Z–A'].map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+          {posts && admin && (
+            <button onClick={() => go('Activity & revisions')}>
+              <History />
+              Activity & revisions
+            </button>
+          )}
         </div>
-        {links.map((v:any)=><div key={v.id} className="entry">
-          <img loading="lazy" className="miniPic" alt="" src={'https://i.ytimg.com/vi/'+v.video+'/mqdefault.jpg'}/>
-          <a className="maincell" target="_blank" rel="noopener" href={'https://youtu.be/'+v.video}>{v.title}<small>YouTube · {v.label}</small></a>
-          <button onClick={()=>go('Videos')}>Manage videos</button>
-        </div>)}
+        {links.map((v: any) => (
+          <div key={v.id} className="entry">
+            <img
+              loading="lazy"
+              className="miniPic"
+              alt=""
+              src={'https://i.ytimg.com/vi/' + v.video + '/mqdefault.jpg'}
+            />
+            <a className="maincell" target="_blank" rel="noopener" href={'https://youtu.be/' + v.video}>
+              {v.title}
+              <small>YouTube · {v.label}</small>
+            </a>
+            <button onClick={() => go('Videos')}>Manage videos</button>
+          </div>
+        ))}
         {chosen.length > 0 && (
           <div className="line pad">
-            {posts&&filter!=='Archived'&&<button onClick={()=>trash(chosen,filter!=='Trash')}>{filter==='Trash'?'Restore posts':'Move to Trash'}</button>}
-            {filter!=='Trash'&&<button onClick={() => archive(chosen, filter !== 'Archived')}>
-              {filter === 'Archived' ? 'Restore' : 'Archive'} {chosen.length} selected
-            </button>}
+            {pages && filter !== 'Archived' && (
+              <button onClick={() => trash(chosen, filter !== 'Trash')}>
+                {filter === 'Trash' ? 'Restore items' : 'Move to Trash'}
+              </button>
+            )}
+            {filter !== 'Trash' && (
+              <button onClick={() => archive(chosen, filter !== 'Archived')}>
+                {filter === 'Archived' ? 'Restore' : 'Archive'} {chosen.length} selected
+              </button>
+            )}
             <button onClick={() => S([])}>Clear</button>
           </div>
+        )}
+        {pages && (
+          <div className={'recordHead records ' + (posts ? 'posts' : cases ? 'cases' : 'basic')}>
+            <span />
+            <span>Title &amp; URL</span>
+            <span>Status</span>
+            {posts && <span>Author</span>}
+            {(posts || cases) && <span>Category</span>}
+            <span>{posts ? 'Date' : 'Updated'}</span>
+            <span>Actions</span>
+          </div>
+        )}
+        {pages && active && (
+          <Modal title={active.data.title} close={() => choose(null)}>
+            <div className="rowMenu pad" onClick={() => choose(null)}>
+              {!active.data.archived && (
+                <>
+                  <button onClick={() => open(active)}>
+                    <Pencil />
+                    Edit details
+                  </button>
+                  <button onClick={() => duplicate(active)}>
+                    <Copy />
+                    Duplicate as draft
+                  </button>
+                  <button
+                    onClick={() =>
+                      run(async () => {
+                        const p = await api('preview?slug=' + encodeURIComponent(active.data.slug))
+                        location.assign(p.url)
+                      })
+                    }
+                  >
+                    <Eye />
+                    Preview saved content
+                  </button>
+                  {admin && (
+                    <button onClick={() => open({ ...active, history: true })}>
+                      <History />
+                      Revision history
+                    </button>
+                  )}
+                  {admin && !protect(active) && active.data.status === 'PUBLISHED' && (
+                    <button
+                      onClick={() =>
+                        confirm('Take this item offline and keep the latest edits as a draft?') &&
+                        run(async () => {
+                          const doc = await api('document?id=' + active.id)
+                          if (doc.version !== active.version)
+                            throw Error('Item changed. Refresh before unpublishing.')
+                          await api('document', { ...doc, intent: 'unpublish' })
+                          await refresh()
+                          notify('Moved to draft')
+                        })
+                      }
+                    >
+                      <FileText />
+                      Unpublish to draft
+                    </button>
+                  )}
+                </>
+              )}
+              {!protect(active) && (admin || active.data.status === 'DRAFT') && (
+                <>
+                  {!active.data.trashed && (
+                    <button onClick={() => archive([active], !active.data.archived)}>
+                      <ArchiveRestore />
+                      {active.data.archived ? 'Restore from archive' : 'Archive'}
+                    </button>
+                  )}
+                  {!active.data.archived && (
+                    <button className="danger" onClick={() => trash([active], true)}>
+                      <Trash2 />
+                      Move to Trash
+                    </button>
+                  )}
+                  {active.data.trashed && (
+                    <>
+                      <button onClick={() => trash([active], false)}>
+                        <ArchiveRestore />
+                        Restore from Trash
+                      </button>
+                      {admin && (
+                        <button className="danger" onClick={() => remove(active)}>
+                          <Trash2 />
+                          Delete permanently
+                        </button>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          </Modal>
         )}
         <div className={media ? 'media-grid' : 'list'}>
           {showing.slice(0, limit).map((r: any) => {
@@ -503,9 +737,69 @@ function Library({ view }: any) {
               archived = d.archived,
               can = admin || !pages || d.status === 'DRAFT'
             const editor = () => (pages ? open(r) : edit(r))
+            if (pages)
+              return (
+                <div key={r.id} className={'entry records ' + (posts ? 'posts' : cases ? 'cases' : 'basic')}>
+                  <span>
+                    {can && !protect(r) && (
+                      <input
+                        type="checkbox"
+                        aria-label={'Select ' + d.title}
+                        checked={selected.includes(r.id)}
+                        onChange={() =>
+                          S(
+                            selected.includes(r.id)
+                              ? selected.filter((x) => x !== r.id)
+                              : [...selected, r.id],
+                          )
+                        }
+                      />
+                    )}
+                  </span>
+                  <button className="maincell recordTitle" onClick={() => (archived ? choose(r) : editor())}>
+                    {posts ? (
+                      <img
+                        className="miniPic"
+                        alt=""
+                        loading="lazy"
+                        src={imagePath(d.cover || d.heroImage || '/static/journal/cover-0.webp')}
+                      />
+                    ) : (
+                      <span className="tile">
+                        <FileText />
+                      </span>
+                    )}
+                    <span>
+                      <b>{d.title}</b>
+                      <small>/{d.slug}</small>
+                    </span>
+                  </button>
+                  <div>
+                    {badge(r)}
+                    <small>{/noindex/i.test(d.seo.robots) ? 'Noindex' : 'Index'}</small>
+                  </div>
+                  {posts && <div className="recordMeta">{authorName(d, ws)}</div>}
+                  {(posts || cases) && <div className="recordMeta">{category(d)}</div>}
+                  <div className="recordMeta">{fmt(posts && d.publishAt ? d.publishAt : r.updated)}</div>
+                  <div className="line rowTools">
+                    {!archived && (
+                      <button onClick={editor} title="Edit">
+                        <Pencil /> Edit
+                      </button>
+                    )}
+                    <button
+                      title="More actions"
+                      aria-label={'Actions for ' + d.title}
+                      onClick={() => choose(r)}
+                    >
+                      <Ellipsis />
+                    </button>
+                  </div>
+                </div>
+              )
             return (
               <div key={r.id} className={'entry ' + (media ? 'media' : '')}>
-                {media && <Asset r={r}/>}
+                {media && <Asset r={r} />}
                 {can && !protect(r) && (
                   <input
                     type="checkbox"
@@ -516,14 +810,14 @@ function Library({ view }: any) {
                     }
                   />
                 )}
-                {posts&&<img className="miniPic" alt="" loading="lazy" src={imagePath(d.cover||d.heroImage||'/static/journal/cover-0.webp')}/>}
                 <button className="maincell" disabled={!!d.trashed} onClick={editor}>
                   <b>{d.title}</b>
                   <small>
                     {pages || d.slug
                       ? '/' + d.slug
                       : media
-                        ? (fileType(d)==='Images'?d.width+' × '+d.height:fileType(d))+' · '+
+                        ? (fileType(d) === 'Images' ? d.width + ' × ' + d.height : fileType(d)) +
+                          ' · ' +
                           Math.ceil(d.size / 1024) +
                           ' KB · ' +
                           (ws.usage.find((x: any) => x.asset_id === r.id)?.total || 0) +
@@ -531,9 +825,6 @@ function Library({ view }: any) {
                         : d.email + ' · ' + d.message}
                   </small>
                 </button>
-                {posts&&<div className="recordMeta"><small>Author</small>{authorName(d,ws)}</div>}
-                {(posts||cases)&&<div className="recordMeta"><small>Category</small>{category(d)}</div>}
-                {pages&&<div className="recordMeta"><small>{posts&&d.publishAt?'Publication':'Updated'}</small>{fmt(d.publishAt&&posts?d.publishAt:r.updated)}</div>}
                 {pages || kind === 'projects' ? (
                   badge(r)
                 ) : leads ? (
@@ -542,27 +833,11 @@ function Library({ view }: any) {
                   </span>
                 ) : null}
                 <div className="line tools">
-                  {!d.trashed&&<button onClick={editor} title="Edit">
-                    <Pencil />
-                    {pages ? 'Edit' : ''}
-                  </button>}
-                  {pages && !d.trashed && (
-                    <>
-                      <button
-                        title={r.hasDraft ? 'Preview published version' : 'Preview saved page'}
-                        onClick={() =>
-                          run(async () => {
-                            const p = await api('preview?slug=' + encodeURIComponent(d.slug))
-                            location.assign(p.url)
-                          })
-                        }
-                      >
-                        <Eye />
-                      </button>
-                      <button title="Duplicate page" onClick={() => duplicate(r)}>
-                        <Copy />
-                      </button>
-                    </>
+                  {!d.trashed && (
+                    <button onClick={editor} title="Edit">
+                      <Pencil />
+                      {pages ? 'Edit' : ''}
+                    </button>
                   )}
                   {media && (
                     <>
@@ -577,16 +852,22 @@ function Library({ view }: any) {
                       >
                         <Link2 />
                       </button>
-                      {admin && <UploadButton id={r.id} accept={d.mime==='image/webp'?'image/png,image/jpeg,image/webp,image/avif':d.mime}/>}
+                      {admin && (
+                        <UploadButton
+                          id={r.id}
+                          accept={
+                            d.mime === 'image/webp' ? 'image/png,image/jpeg,image/webp,image/avif' : d.mime
+                          }
+                        />
+                      )}
                     </>
                   )}
-                  {posts&&can&&filter!=='Archived'&&<button title={d.trashed?'Restore post':'Move to Trash'} onClick={()=>trash([r],!d.trashed)}>{d.trashed?'Restore':<Trash2/>}</button>}
                   {can && !protect(r) && !d.trashed && (
                     <button title={archived ? 'Restore' : 'Archive'} onClick={() => archive([r], !archived)}>
                       <ArchiveRestore />
                     </button>
                   )}
-                  {admin && archived && (!posts||d.trashed) && !protect(r) && (
+                  {admin && archived && (!posts || d.trashed) && !protect(r) && (
                     <button title="Delete permanently" onClick={() => remove(r)}>
                       <Trash2 />
                     </button>
@@ -607,44 +888,90 @@ function Library({ view }: any) {
   )
 }
 function MaintenanceStatus() {
-  const {ws,go}=useUI()
-  const active=!!ws.settings?.data.maintenance
-  return <section className={'maintenance-status '+(active?'is-active':'')}>
-    <span className="maintenance-icon"><Wrench size={21}/></span>
-    <div><strong>Website {active?'in maintenance':'is live'}</strong>
-      <p>{active?'Visitors see the temporary maintenance page.':'Visitors can browse the published website.'}</p>
-    </div>
-    <button className="btn" onClick={()=>go('Maintenance mode')}>Manage maintenance <ChevronRight size={16}/></button>
-  </section>
+  const { ws, go } = useUI()
+  const active = !!ws.settings?.data.maintenance
+  return (
+    <section className={'maintenance-status ' + (active ? 'is-active' : '')}>
+      <span className="maintenance-icon">
+        <Wrench size={21} />
+      </span>
+      <div>
+        <strong>Website {active ? 'in maintenance' : 'is live'}</strong>
+        <p>
+          {active
+            ? 'Visitors see the temporary maintenance page.'
+            : 'Visitors can browse the published website.'}
+        </p>
+      </div>
+      <button className="btn" onClick={() => go('Maintenance mode')}>
+        Manage maintenance <ChevronRight size={16} />
+      </button>
+    </section>
+  )
 }
-function MaintenancePanel(){
-  const {ws,run,mutate,busy}=useUI()
-  const r=ws.settings,active=!!r.data.maintenance
-  const toggle=()=>{
-    if(!active&&!confirm('Enable maintenance mode? Public pages will temporarily return HTTP 503. Admin and editing will remain accessible.'))return
-    run(async()=>{await mutate([{kind:'site_settings',id:r.id,version:r.version,data:{...r.data,maintenance:!active}}])})
+function MaintenancePanel() {
+  const { ws, run, mutate, busy } = useUI()
+  const r = ws.settings,
+    active = !!r.data.maintenance
+  const toggle = () => {
+    if (
+      !active &&
+      !confirm(
+        'Enable maintenance mode? Public pages will temporarily return HTTP 503. Admin and editing will remain accessible.',
+      )
+    )
+      return
+    run(async () => {
+      await mutate([
+        { kind: 'site_settings', id: r.id, version: r.version, data: { ...r.data, maintenance: !active } },
+      ])
+    })
   }
-  return <>
-    <Title title="Maintenance mode" desc="Temporarily pause the public website while you make updates."/>
-    <div className="maintenance-layout">
-      <section className="pad maintenance-controls">
-        <span className={'maintenance-indicator '+(active?'is-active':'')}><i/>{active?'Maintenance active':'Website live'}</span>
-        <h2>{active?'Ready to go live again?':'Put the website on maintenance'}</h2>
-        <p>{active?'Your public website is temporarily unavailable. Restore access when your updates are complete.':'Visitors will see the branded maintenance page until you turn maintenance mode off. You can continue editing in Studio.'}</p>
-        <button className={'primary '+(active?'':'maintenance-enable')} onClick={toggle} disabled={busy}>{active?'Restore live website':'Enable maintenance mode'}</button>
-        <ul className="maintenance-checks">
-          <li><ShieldCheck/> Admin and CMS stay accessible</li>
-          <li><Clock3/> Temporary HTTP 503 and Retry-After header</li>
-          <li><Files/> Existing content and SEO settings stay saved</li>
-        </ul>
-        <a className="btn" href="/" target="_blank" rel="noopener noreferrer">View current website <ArrowUpRight/></a>
-      </section>
-      <section className="pad maintenance-preview">
-        <h2>Visitor preview</h2><p>Preview the page before enabling maintenance mode.</p>
-        <iframe title="Maintenance page preview" sandbox="" srcDoc={maintenanceMarkup}/>
-      </section>
-    </div>
-  </>
+  return (
+    <>
+      <Title title="Maintenance mode" desc="Temporarily pause the public website while you make updates." />
+      <div className="maintenance-layout">
+        <section className="pad maintenance-controls">
+          <span className={'maintenance-indicator ' + (active ? 'is-active' : '')}>
+            <i />
+            {active ? 'Maintenance active' : 'Website live'}
+          </span>
+          <h2>{active ? 'Ready to go live again?' : 'Put the website on maintenance'}</h2>
+          <p>
+            {active
+              ? 'Your public website is temporarily unavailable. Restore access when your updates are complete.'
+              : 'Visitors will see the branded maintenance page until you turn maintenance mode off. You can continue editing in Studio.'}
+          </p>
+          <button
+            className={'primary ' + (active ? '' : 'maintenance-enable')}
+            onClick={toggle}
+            disabled={busy}
+          >
+            {active ? 'Restore live website' : 'Enable maintenance mode'}
+          </button>
+          <ul className="maintenance-checks">
+            <li>
+              <ShieldCheck /> Admin and CMS stay accessible
+            </li>
+            <li>
+              <Clock3 /> Temporary HTTP 503 and Retry-After header
+            </li>
+            <li>
+              <Files /> Existing content and SEO settings stay saved
+            </li>
+          </ul>
+          <a className="btn" href="/" target="_blank" rel="noopener noreferrer">
+            View current website <ArrowUpRight />
+          </a>
+        </section>
+        <section className="pad maintenance-preview">
+          <h2>Visitor preview</h2>
+          <p>Preview the page before enabling maintenance mode.</p>
+          <iframe title="Maintenance page preview" sandbox="" srcDoc={maintenanceMarkup} />
+        </section>
+      </div>
+    </>
+  )
 }
 function Settings({ view }: any) {
   const { ws, run, mutate, busy, setDirty } = useUI(),
@@ -781,7 +1108,9 @@ function Settings({ view }: any) {
               set={(x: string) => set({ ...d, analytics: x })}
             />
             <p>Analytics loads when indexing is enabled.</p>
-            <p>Manage the website’s availability under <strong>Maintenance mode</strong> in the sidebar.</p>
+            <p>
+              Manage the website’s availability under <strong>Maintenance mode</strong> in the sidebar.
+            </p>
             <div className="pair">
               <span>Database</span>
               {ws.engine}
@@ -889,7 +1218,7 @@ function SearchPanel() {
   )
 }
 function Tools({ view }: any) {
-  const { ws, manage, run, mutate, refresh, notify, open } = useUI()
+  const { ws, manage, run, mutate, refresh, notify, open, go } = useUI()
   const [email, E] = useState(''),
     [pass, P] = useState(''),
     [log, L] = useState<any[]>([]),
@@ -1006,12 +1335,19 @@ function Tools({ view }: any) {
         <div className="columns">
           <section className="pad">
             <h2>Export content</h2>
+            <button onClick={() => go('System & backups')}>
+              <HardDrive /> Back up with media
+            </button>
             <p>
               Download records and revision history. This includes private inquiries. Store the file securely.
             </p>
             <button
               className="primary"
-              onClick={() => run(async () => download(await api('export'), 'siam-content'))}
+              onClick={() =>
+                run(async () =>
+                  download(await api('export'), 'siam-content-' + new Date().toISOString().slice(0, 10)),
+                )
+              }
             >
               <Download />
               Export JSON
@@ -1023,15 +1359,24 @@ function Tools({ view }: any) {
           </section>
           <section className="pad">
             <h2>Import content</h2>
-            <p>Import a Studio content export into this database. Matching IDs will be overwritten.</p>
+            <p>
+              Choose Studio JSON or a downloaded .json.gz backup up to 11 MB. A safety copy is saved first.
+              Matching IDs will be overwritten. Imported snippets start disabled.
+            </p>
             <input
               type="file"
-              accept=".json"
+              accept=".json,.gz"
               onChange={(e) => {
                 const f = e.target.files?.[0]
                 if (f && confirm('Merge this export and overwrite matching records?'))
                   run(async () => {
-                    await api('import', JSON.parse(await f.text()))
+                    if (f.name.endsWith('.gz')) {
+                      if (f.size > 11000000)
+                        throw Error('Use the saved backup list for archives above 11 MB.')
+                      const form = new FormData()
+                      form.set('archive', f)
+                      await api('import', form)
+                    } else await api('import', JSON.parse(await f.text()))
                     await refresh()
                     notify('Import complete')
                   })
@@ -1062,20 +1407,24 @@ function RecordForm({ row, close }: any) {
       <div className="pad">
         {k === 'media' ? (
           <>
-            <Asset r={row}/>
+            <Asset r={row} />
             <Text label="Title" {...bind('title')} />
-            {d.mime==='image/webp'&&<><Text label="Alternative text" {...bind('alt')} />
-            {['x', 'y'].map((axis) => (
-              <Text
-                key={axis}
-                label={'Focal point ' + axis.toUpperCase()}
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                {...bind(axis)}
-              />
-            ))}</>}
+            {d.mime === 'image/webp' && (
+              <>
+                <Text label="Alternative text" {...bind('alt')} />
+                {['x', 'y'].map((axis) => (
+                  <Text
+                    key={axis}
+                    label={'Focal point ' + axis.toUpperCase()}
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    {...bind(axis)}
+                  />
+                ))}
+              </>
+            )}
           </>
         ) : (
           <>
@@ -1113,6 +1462,7 @@ function RecordForm({ row, close }: any) {
 export default function Studio() {
   const [ws, W] = useState<any>(),
     [view, V] = useState('Dashboard'),
+    [inquiry, focusInquiry] = useState(''),
     [doc, D] = useState<any>(),
     [row, R] = useState<any>(),
     [modal, M] = useState(''),
@@ -1189,8 +1539,13 @@ export default function Studio() {
     Err('')
     return true
   }
-  function go(name: string) {
+  function go(name: string, messageId = '') {
+    if (name === 'Write post') {
+      create('post')
+      return
+    }
     if (leave()) {
+      focusInquiry(messageId)
       V(name)
       window.scrollTo(0, 0)
     }
@@ -1199,17 +1554,24 @@ export default function Studio() {
     if (!leave()) return
     run(async () => {
       const v = await api('document?id=' + r.id)
-      D(copy ? makeDoc('page', v) : v)
+      D(copy ? makeDoc('page', v) : r.history ? { ...v, revisions: await api('history?id=' + r.id) } : v)
       window.scrollTo(0, 0)
     })
   }
   const create = (type = 'page') => {
-    if (leave()) D(makeDoc(type))
+    if (leave()) {
+      const doc = makeDoc(type)
+      if (type === 'post') {
+        V('Blog posts')
+        doc.page.authorId = ws.authors.find((x: any) => x.name === 'Siam Samin')?.id
+      }
+      D(doc)
+    }
   }
-  async function mutate(batch: any[]) {
+  async function mutate(batch: any[], quiet = false) {
     await api('save', batch)
     await refresh()
-    notify('Changes saved')
+    if (!quiet) notify('Changes saved')
   }
   async function upload(file: File, id?: string) {
     const form = new FormData()
@@ -1237,7 +1599,18 @@ export default function Studio() {
   const content =
     view === 'Dashboard' ? (
       <Dashboard />
-    ) : view==='Inquiries'? <Mailbox/>: view==='Authors'? <><Title title="Authors"/><Directory/></>: actions[view] || model[view] ? (
+    ) : view === 'System & backups' ? (
+      <Backups />
+    ) : view === 'Code snippets' ? (
+      <Snippets />
+    ) : view === 'Inquiries' ? (
+      <Mailbox initialId={inquiry} />
+    ) : view === 'Authors' ? (
+      <>
+        <Title title="Authors" />
+        <Directory />
+      </>
+    ) : actions[view] || model[view] ? (
       <Library view={view} key={view} />
     ) : view === 'Maintenance mode' ? (
       <MaintenancePanel />
@@ -1275,7 +1648,7 @@ export default function Studio() {
             close={() => {
               D(null)
               Err('')
-              go(actions[view]?view:'Pages')
+              go(actions[view] ? view : 'Pages')
             }}
           />
         ) : (
@@ -1304,19 +1677,33 @@ export default function Studio() {
                     >
                       <Icon />
                       <span>{name}</span>
-                      {actions[name]&&<em>{ws.pages.filter((r:any)=>!r.data.archived&&(name==='Pages'?regular(r):format(r.data)===actions[name])).length}</em>}
-                      {name === 'Inquiries' && !!ws.leads.filter((x: any) => !x.data.read&&!x.data.archived).length && (
-                        <em>{ws.leads.filter((x: any) => !x.data.read&&!x.data.archived).length}</em>
+                      {actions[name] && (
+                        <em>
+                          {
+                            ws.pages.filter(
+                              (r: any) =>
+                                !r.data.archived &&
+                                (name === 'Pages' ? regular(r) : format(r.data) === actions[name]),
+                            ).length
+                          }
+                        </em>
                       )}
+                      {name === 'Inquiries' &&
+                        !!ws.leads.filter((x: any) => !x.data.read && !x.data.archived).length && (
+                          <em>{ws.leads.filter((x: any) => !x.data.read && !x.data.archived).length}</em>
+                        )}
                     </button>
                   </div>
                 ))}
               </nav>
               <div className="account">
                 <a href="/admin/profile" title="My profile">
-                  <span className="avatar">{ws.user.email.slice(0, 2).toUpperCase()}</span>
+                  <span className="avatar">
+                    {admin ? <img alt="" src="/siam-samin.webp" /> : ws.user.email.slice(0, 2).toUpperCase()}
+                  </span>
                   <span>
-                    My profile<small>{admin ? 'Administrator' : 'Editor'}</small>
+                    {admin ? 'Siam Samin' : 'My profile'}
+                    <small>{admin ? 'Administrator' : 'Editor'}</small>
                   </span>
                 </a>
                 <button
@@ -1372,7 +1759,13 @@ export default function Studio() {
                   Create
                 </button>
               </div>
-              <main>{admin && ws.settings?.data.maintenance && view!=='Maintenance mode' && view!=='Dashboard' && <MaintenanceStatus/>}{content}</main>
+              <main>
+                {admin &&
+                  ws.settings?.data.maintenance &&
+                  view !== 'Maintenance mode' &&
+                  view !== 'Dashboard' && <MaintenanceStatus />}
+                {content}
+              </main>
             </div>
             {row && <RecordForm row={row} close={() => R(null)} />}
             {modal && (

@@ -1,4 +1,4 @@
-import {category} from './Workspace'
+import { category } from './Workspace'
 import { useState, useEffect, useRef } from 'react'
 import {
   ArrowLeft,
@@ -27,6 +27,7 @@ import { blank, blankItem } from '../../lib/model'
 import {
   api,
   useUI,
+  robots,
   Modal,
   Seo,
   Text,
@@ -48,6 +49,8 @@ export function makeDoc(type = 'page', source?: any) {
   if (source) {
     page.slug = (page.slug || 'home') + '-copy'
     page.title += ' copy'
+    delete page.trashed
+    page.archived = false
     delete page.seedNote
     delete page.featured
     page.publishAt = ''
@@ -66,7 +69,8 @@ export function makeDoc(type = 'page', source?: any) {
       : [
           {
             ...blank('sections', id),
-            type: type === 'post' ? 'about' : 'hero',
+            type: type === 'post' ? 'custom_html' : 'hero',
+            ...(type === 'post' ? { items: [], html: '<p></p>' } : {}),
             title: type === 'post' ? 'Introduction' : 'Your headline',
           },
         ]
@@ -78,6 +82,79 @@ export function makeDoc(type = 'page', source?: any) {
   }
 }
 const sections = Object.entries(blocks).filter(([v]) => v !== 'original')
+function Writer({ b, set }: any) {
+  const [wide, W] = useState(false)
+  const ref = useRef<HTMLTextAreaElement>(null)
+  const wrap = (tag: string) => {
+    const v = ref.current!
+    const i = v.selectionStart,
+      j = v.selectionEnd
+    const target = tag === 'a' ? prompt('Enter a URL', 'https://') : ''
+    if (tag === 'a' && (!target || !/^https?:\/\/[^"<>\s]+$/i.test(target))) return
+    const start = target ? '<a href="' + target + '">' : '<' + tag + '>'
+    const part = b.html.slice(i, j) || 'Text'
+    set({ ...b, html: b.html.slice(0, i) + start + part + '</' + tag + '>' + b.html.slice(j) })
+    requestAnimationFrame(() => {
+      v.focus()
+      v.setSelectionRange(i + start.length, i + start.length + part.length)
+    })
+  }
+  const count = b.html
+    .replace(/<[^>]*>/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length
+  const form = (
+    <div className="writer pad">
+      <div className="line">
+        {Object.entries({
+          p: 'Paragraph',
+          h2: 'H2',
+          h3: 'H3',
+          strong: 'Bold',
+          em: 'Italic',
+          blockquote: 'Quote',
+          a: 'Link',
+          ul: 'List',
+          li: 'Item',
+        }).map(([tag, label]) => (
+          <button key={tag} onClick={() => wrap(tag)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <textarea
+        ref={ref}
+        aria-label="Article content"
+        rows={wide ? 17 : 10}
+        value={b.html}
+        maxLength={100000}
+        onChange={(e) => set({ ...b, html: e.target.value })}
+      />
+      <small>
+        {count} words · {Math.max(1, Math.ceil(count / 200))} min read · Select text to add HTML formatting.
+      </small>
+      <div className="line">
+        <button onClick={() => W(!wide)}>{wide ? 'Back to layout' : 'Expand editor'}</button>
+        <button
+          onClick={() => {
+            if (!b.html.trim().replace('<p></p>', '') || confirm('Append a new paragraph?'))
+              set({ ...b, html: b.html + '<p></p>' })
+          }}
+        >
+          + Paragraph
+        </button>
+      </div>
+    </div>
+  )
+  return wide ? (
+    <Modal wide title="Write content" close={() => W(false)}>
+      {form}
+    </Modal>
+  ) : (
+    form
+  )
+}
 function Block({ b, set }: any) {
   const [tab, T] = useState('Content')
   const design = b.design || {},
@@ -105,12 +182,7 @@ function Block({ b, set }: any) {
               {b.type === 'projects' ? (
                 <p>Displays all published projects automatically.</p>
               ) : b.type === 'custom_html' ? (
-                <Text
-                  multi={12}
-                  label="Formatted HTML · text, headings, lists and links"
-                  v={b.html}
-                  set={put('html')}
-                />
+                <Writer b={b} set={set} />
               ) : (
                 <>
                   {b.items.map((item: any, i: number) => {
@@ -302,10 +374,10 @@ export default function Builder({ initial, close, back }: any) {
     [mode, M] = useState('Page'),
     [device, V] = useState('100%'),
     [full, F] = useState(false),
-    [modal, A] = useState(''),
+    [modal, A] = useState(initial.revisions ? 'history' : ''),
     [dirty, U] = useState(false),
-    [history, H] = useState<any[]>([]),
-    [panel, P] = useState('layers')
+    [history, H] = useState<any[]>(initial.revisions || []),
+    [panel, P] = useState(initial.page.format === 'post' ? 'fields' : 'layers')
   const undo = useRef<any[]>([]),
     redo = useRef<any[]>([]),
     drag = useRef(-1)
@@ -322,6 +394,23 @@ export default function Builder({ initial, close, back }: any) {
   }
   const set = (page: any) => change({ ...doc, page })
   const bind = (k: string) => ({ v: d[k], set: (x: any) => set({ ...d, [k]: x }) })
+  const topic = d.topic || (format(d) === 'case' ? category(d) : '')
+  const categoryField = (
+    <Select
+      label="Category"
+      v={topic}
+      set={bind('topic').set}
+      options={{
+        '': 'Select a category',
+        ...Object.fromEntries(
+          ws.categories
+            .filter((c: any) => !c.data.archived && c.data.title.length <= 60)
+            .map((c: any) => [c.data.title, c.data.title]),
+        ),
+        ...(topic ? { [topic]: topic } : {}),
+      }}
+    />
+  )
   const select = (i: number) => {
     I(i)
     M(i < 0 ? 'Page' : 'Section')
@@ -353,6 +442,16 @@ export default function Builder({ initial, close, back }: any) {
     return () => window.removeEventListener('beforeunload', before)
   }, [dirty])
   function save(intent: string) {
+    if (
+      intent === 'publish' &&
+      d.format === 'post' &&
+      !list.some(
+        (x: any) =>
+          x.visible &&
+          (x.html.replace(/<[^>]*>/g, '').trim() || x.items.some((a: any) => a.body || a.image) || x.rows),
+      )
+    )
+      return notify('Add article content before publishing.')
     if (!d.title.trim() || (!home && !d.slug)) return notify('Enter a page title and URL in Page settings.')
     if (d.slug.endsWith('/') || d.slug.includes('//'))
       return notify('Remove empty parts of the URL path, including a trailing slash.')
@@ -444,7 +543,8 @@ export default function Builder({ initial, close, back }: any) {
                 })
               }
             >
-              <FileClock />{d.format==='post'?'Revisions':''}
+              <FileClock />
+              {d.format === 'post' ? 'Revisions' : ''}
             </button>
           )}
         </div>
@@ -599,14 +699,21 @@ export default function Builder({ initial, close, back }: any) {
                     ...d,
                     title,
                     ...(!doc.version &&
-                    (!d.slug || d.slug === (d.format === 'post' ? 'blog/' : d.format==='case'?'case-study/':'') + slugify(d.title))
-                      ? { slug: (d.format === 'post' ? 'blog/' : d.format==='case'?'case-study/':'') + slugify(title) }
+                    (!d.slug ||
+                      d.slug ===
+                        (d.format === 'post' ? 'blog/' : d.format === 'case' ? 'case-study/' : '') +
+                          slugify(d.title))
+                      ? {
+                          slug:
+                            (d.format === 'post' ? 'blog/' : d.format === 'case' ? 'case-study/' : '') +
+                            slugify(title),
+                        }
                       : {}),
                   })
                 }
               />
               <Text
-                label={d.format==='post'?'URL slug':'URL path'}
+                label={d.format === 'post' ? 'URL slug' : 'URL path'}
                 disabled={home}
                 placeholder={home ? '/' : 'my-page'}
                 v={d.slug}
@@ -619,9 +726,33 @@ export default function Builder({ initial, close, back }: any) {
                   set({ ...d, slug, seo: { ...d.seo, canonical: '' } })
                 }}
               />
-              {d.format==='post'&&<button onClick={()=>set({...d,slug:'blog/'+slugify(d.title),seo:{...d.seo,canonical:''}})}>Generate slug from title</button>}
+              <Check
+                label="Search indexing enabled"
+                v={!/noindex/i.test(d.seo.robots)}
+                set={(on: boolean) => set({ ...d, seo: { ...d.seo, robots: robots(d.seo.robots, on) } })}
+              />
+              {d.format === 'post' && (
+                <>
+                  <button className="primary" onClick={() => select(0)} disabled={!list.length}>
+                    Write post content
+                  </button>
+                  <small>
+                    Use Add section for new text, images, charts or FAQs. Open SEO to check the search
+                    preview.
+                  </small>
+                </>
+              )}
+              {d.format === 'post' && (
+                <button
+                  onClick={() =>
+                    set({ ...d, slug: 'blog/' + slugify(d.title), seo: { ...d.seo, canonical: '' } })
+                  }
+                >
+                  Generate slug from title
+                </button>
+              )}
               <Select
-                label="Content type" 
+                label="Content type"
                 v={format(d)}
                 set={bind('format').set}
                 options={{
@@ -642,7 +773,7 @@ export default function Builder({ initial, close, back }: any) {
                     hint="One task per line. Leave empty to hide."
                     {...bind('checklist')}
                   />
-                  <Text label="Category / topic" maxLength={60} placeholder="SEO strategy" {...bind('topic')} />
+                  {categoryField}
                   <Text
                     label="Additional tags"
                     maxLength={300}
@@ -666,13 +797,43 @@ export default function Builder({ initial, close, back }: any) {
                     hint="Lower numbers appear first."
                     {...bind('order')}
                   />
-                  <Select label="Author profile" options={{'':'Default or custom byline',...Object.fromEntries(ws.authors.map((a:any)=>[a.id,a.name]))}} v={d.authorId||''} set={(id:string)=>set({...d,authorId:id||undefined,author:ws.authors.find((a:any)=>a.id===id)?.name||'Siam Samin'})}/>
-                  {!d.authorId&&<Text label="Author" {...bind('author')} />}
+                  <Select
+                    label="Author profile"
+                    options={{
+                      '': 'Default or custom byline',
+                      ...Object.fromEntries(ws.authors.map((a: any) => [a.id, a.name])),
+                    }}
+                    v={d.authorId || ''}
+                    set={(id: string) =>
+                      set({
+                        ...d,
+                        authorId: id || undefined,
+                        author: ws.authors.find((a: any) => a.id === id)?.name || 'Siam Samin',
+                      })
+                    }
+                  />
+                  {!d.authorId && <Text label="Author" {...bind('author')} />}
                   <Text label="Excerpt" multi {...bind('excerpt')} />
                 </>
               )}
-              {format(d)==='case'&&<><Text label="Category" {...bind('topic')} v={d.topic??category(d)} maxLength={60}/><Text label="Project summary" multi {...bind('excerpt')}/><Text label="Services and industry" {...bind('tags')} maxLength={300}/></>}
-              {['case','post'].includes(format(d))&&<details><summary>Search preview & metadata</summary><Seo d={d} set={set}/></details>}
+              {format(d) === 'case' && (
+                <>
+                  {categoryField}
+                  <Text label="Project summary" multi {...bind('excerpt')} />
+                  <Text
+                    label="Tags · services and industry"
+                    hint="Separate tags with commas."
+                    {...bind('tags')}
+                    maxLength={300}
+                  />
+                </>
+              )}
+              {['case', 'post'].includes(format(d)) && (
+                <details>
+                  <summary>Search preview & metadata</summary>
+                  <Seo d={d} set={set} />
+                </details>
+              )}
               {!d.template && <ImageField label="Featured image" {...bind('cover')} />}
               {d.format === 'blog' && <Text label="Intro under headline" multi {...bind('excerpt')} />}
               {(!published || status(live) === 'Scheduled' || d.format === 'post') && (

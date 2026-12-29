@@ -1,3 +1,4 @@
+import {editorialDefaults} from './editorial'
 import {indexFinishedPages} from './indexing-migration'
 import {migrateContact} from './contact-number'
 import {seedJournal} from './seed-journal'
@@ -79,6 +80,7 @@ async function prepare(){
   return next
  })
  usePreviewKey(key)
+ await db.transaction(async t=>{await one(sql`select id from studio_state where id=true for update`,t);await editorialDefaults(t)}).catch(()=>console.error("Editorial defaults rolled back"))
  // Isolate the optional demo import so an asset failure cannot take the portfolio offline.
  try {
   await db.transaction(async tx=>{

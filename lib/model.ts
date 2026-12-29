@@ -25,6 +25,10 @@ export const schemas={
  media:z.strictObject({...common,key:z.string().regex(/^[a-f0-9-]+\.(webp|pdf|mp4)$/),size:z.number().int().positive(),width:z.number().int().positive(),height:z.number().int().positive(),alt:str,x:z.number().min(0).max(1),y:z.number().min(0).max(1),mime:z.enum(['image/webp','application/pdf','video/mp4']),createdAt:str}),
  inquiries:z.strictObject({...common,receivedAt:str.optional(),followUp:str.optional(),stage:z.enum(['New','Contacted','Qualified','Won','Closed']).optional(),notes:str.optional(),email:z.email(),message:str,read:z.boolean(),details:z.record(z.string(),str)}),
  site_settings:z.strictObject({...common,
+ snippets:z.array(z.strictObject({id,title,location:z.enum(['Head','Body','Footer']),type:z.enum(['JSON-LD','HTML','CSS','JavaScript']),path:z.string().max(201).regex(/^(?:\/[a-z0-9/-]*)?$/),code:z.string().trim().min(1).max(30000),enabled:z.boolean()}).refine(s=>{
+  if(s.type!=='JSON-LD')return true
+  try{const v=JSON.parse(s.code);return v&&typeof v==='object'}catch{return false}
+ })).max(50).optional(),
  authors:z.array(z.strictObject({id,name:title,bio:str,role:str,photo:z.union([id,z.literal('')]),url:z.union([z.literal(''),z.httpUrl()])})).max(200).optional(),
  videos:z.array(z.strictObject({id,title,label:str,video:z.string().regex(/^[a-zA-Z0-9_-]{11}$/),hidden:z.boolean()})).max(200).optional(),appearance:z.strictObject({accent:color.optional(),background:color.optional(),ink:color.optional(),width:z.number().int().min(760).max(1600).optional(),radius:z.number().int().min(0).max(70).optional(),font:z.enum(['system-ui','Georgia','Arial']).optional()}).optional(),domain:z.httpUrl(),maintenance:z.boolean(),logo:str,favicon:str,analytics:z.string().regex(/^(G-[A-Z0-9]+)?$/),nav:z.array(link.extend({children:z.array(link)})),footer:z.array(z.strictObject({label:title,links:z.array(link)})),social:z.array(link)})
 }

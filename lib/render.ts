@@ -230,7 +230,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  @media(prefers-reduced-motion:reduce){.btn.hero-hover,.btn.hero-hover:before,.btn.hero-hover .arrow{transition:none!important}}
  </style>`)
  $('form#brief,form#project').append('<input hidden name="trap" tabindex="-1" autocomplete="off"><p>Send to Siam stores your details for a response.</p><button type="button" class="cmsSend">Send to Siam</button><output aria-live="polite"></output>')
- $('body').append('<script>document.querySelectorAll(".cmsSend").forEach(b=>b.onclick=async()=>{const f=b.form;if(!f.reportValidity())return;b.disabled=true;const out=b.nextElementSibling;try{const r=await fetch("/api/cms/inquiry",{method:"POST",headers:{"Content-Type":"application/json","X-CMS":"1"},body:JSON.stringify(Object.fromEntries([...new Set(new FormData(f).keys())].map(k=>[k,new FormData(f).getAll(k).join(", ")])))});if(!r.ok)throw Error();out.textContent="Received. Thank you."}catch{out.textContent="Unable to send. Please use email.";b.disabled=false}})</script>')
+ $('body').append('<script>document.querySelectorAll(".cmsSend").forEach(b=>b.onclick=async()=>{const f=b.form;if(!f.reportValidity())return;b.disabled=true;const out=b.nextElementSibling;try{const r=await fetch("/api/cms/inquiry",{method:"POST",headers:{"Content-Type":"application/json","X-CMS":"1"},body:JSON.stringify({...Object.fromEntries([...new Set(new FormData(f).keys())].map(k=>[k,new FormData(f).getAll(k).join(", ")])),sourcePage:location.pathname})});if(!r.ok)throw Error();out.textContent="Received. Thank you."}catch{out.textContent="Unable to send. Please use email.";b.disabled=false}})</script>')
  if(!canvas)optimizePublicPage($)
  if(canvas){
   $('script,iframe,object,embed,base,meta[http-equiv],.intro').remove()
@@ -240,6 +240,18 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   document.addEventListener('click',e=>{e.preventDefault();const n=e.target.closest('[data-studio-section]');if(n)parent.postMessage({selectBlock:Number(n.dataset.studioSection)},'*')},true)
   window.addEventListener('message',e=>{if(e.source!==parent)return;for(const n of document.querySelectorAll('[data-studio-section]')){const chosen=Number(n.dataset.studioSection)===e.data.focusBlock;n.classList.toggle('studio-focus',chosen);if(chosen)n.scrollIntoView({block:'nearest'})}})
   </script>`)
+ }
+ if(!canvas&&!preview){
+  const parts={Head:'',Body:'',Footer:''}
+  for(const s of settings.snippets||[]){
+   if(!s.enabled||(s.path&&s.path!=='/'+slug))continue
+   const code=s.type==='JSON-LD'?'<script type="application/ld+json">'+js(JSON.parse(s.code))+'</script>':
+    s.type==='CSS'?'<style>'+s.code+'</style>':s.type==='JavaScript'?'<script>'+s.code+'</script>':s.code
+   parts[s.location as keyof typeof parts]+=code+'\n'
+  }
+  if(parts.Head)$('head').append(parts.Head)
+  if(parts.Body)$('body').prepend(parts.Body)
+  if(parts.Footer)$('body').append(parts.Footer)
  }
  return send($.html(),undefined,preview)
 }

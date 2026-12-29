@@ -1,3 +1,4 @@
+import {importArchive,snapshot,backups,archive,restoreSource,removeBackup} from '../../../../lib/backups'
 import {workspace,documentFor,writeDocument,manage} from '../../../../lib/studio'
 import {initialize} from '../../../../lib/bootstrap'
 import {NextRequest,NextResponse} from 'next/server'
@@ -76,6 +77,11 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
    return ok(await rows(sql`select *,count(*) over()::int as total,(select count(*) from media_usage where asset_id=r.id)::int as uses from records r where kind=${k} and data->>'title' ilike ${'%'+(q.get('q')||'').slice(0,100)+'%'} and (${parent}='' or data->>'page'=${parent}) and (${filter}='' or data->>'status'=${filter} or (${filter}='archived' and data->>'archived'='true') or (${filter}='unread' and data->>'read'='false')) order by (data->>'order')::int,id limit 50 offset ${(page-1)*50}`))
   }
   requireOK(admin,403)
+  if(action==='backups')return ok(await backups())
+  if(action==='download'){
+   const id=z.uuid().parse(q.get('id'))
+   return new Response(new Uint8Array(await archive(id)),{headers:{'Content-Type':'application/gzip','Content-Disposition':'attachment; filename="siam-'+id+'.json.gz"','Cache-Control':'private,no-store'}})
+  }
   if(action==='history')return ok(await rows(sql`select h.*,(select data from records r where r.id=h.entity_id) as current_data from content_revisions h where (${q.get('id')||''}='' or ${isMySQL()?sql`entity_id`:sql`entity_id::text`}=${q.get('id')||''}) order by created_at desc limit 100`))
   if(action==='audit')return ok(await rows(sql`select * from audit_logs order by created_at desc limit 150`))
   if(action==='export')return ok({format:1,records:await rows(sql`select * from records`),revisions:await rows(sql`select * from content_revisions`)})
@@ -99,14 +105,30 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
  }else if(action==='save'){
   const batch=z.array(mutation).min(1).max(150).parse(await r.json())
   result=await db.transaction(async t=>{const out=[];for(const m of batch)out.push(await change(t,user,m));return out})
- }else if(action==='import'){
+ }else if(action==='backup'||action==='remove-backup'){
   requireOK(admin,403)
-  const b=z.object({format:z.literal(1),records:z.array(z.object({id:z.uuid(),kind,data:z.unknown()})),revisions:z.array(z.object({id:z.uuid(),kind,entity_id:z.uuid(),data:z.unknown(),version:z.number().int(),created_at:z.string()}))}).parse(await r.json())
+  if(action==='backup')return ok(await snapshot('Manual'))
+  await removeBackup((await r.json()).id)
+  return ok({removed:true})
+ }else if(action==='import'||action==='restore-backup'){
+  requireOK(admin,403)
+  const saved=action==='restore-backup'
+  const compressed=!saved&&r.headers.get('content-type')?.startsWith('multipart/form-data')
+  const source=saved?await restoreSource((await r.json()).id):compressed?await importArchive((await r.formData()).get('archive')):await r.json()
+  const b=z.object({format:z.literal(1),records:z.array(z.object({id:z.uuid(),kind,data:z.unknown()})),revisions:z.array(z.object({id:z.uuid(),kind,entity_id:z.uuid(),data:z.unknown(),version:z.number().int(),created_at:z.string()}))}).parse(source)
+  if(!saved)await snapshot('Before import')
   await db.transaction(async t=>{
    const order=['media','categories','site_settings','pages','projects','sections','inquiries']
    for(const m of b.records.sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind))){
-    if(m.kind==='site_settings'){const old=await one(sql`select id from records where kind='site_settings'`,t);if(old)m.id=old.id}
+    if(m.kind==='site_settings'){const old=await one(sql`select id from records where kind='site_settings'`,t);if(old)m.id=old.id
+     const settings=schemas.site_settings.parse(m.data)
+     m.data={...settings,snippets:settings.snippets?.map(s=>({...s,enabled:false}))}
+    }
     await change(t,user,m,true)
+   }
+   if(saved||compressed)for(const redirect of source.redirects||[]){
+    if(!await one(sql`select id from records where slug=${redirect.slug}`,t))
+     await t.execute(sql`insert into redirects(slug,target) values(${redirect.slug},${redirect.target}) ${isMySQL()?sql`on duplicate key update target=values(target)`:sql`on conflict(slug) do update set target=excluded.target`}`)
    }
    for(const v of b.revisions)await t.execute(sql`insert into content_revisions values(${v.id},${v.entity_id},${v.kind},${json((v.kind==='pages'?schemas.pages.extend({snapshot:z.array(schemas.sections).optional()}):schemas[v.kind]).parse(v.data))},${v.version},${isMySQL()?new Date(v.created_at):v.created_at}) ${isMySQL()?sql`on duplicate key update id=id`:sql`on conflict do nothing`}`)
   });result={imported:b.records.length}

@@ -16,6 +16,13 @@ export const slugify = (s: string) =>
     .replace(/^-|-$/g, '')
 export const fmt = (v: any) =>
   v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+export function robots(value: string, on: boolean) {
+  const extra = value
+    .split(',')
+    .map((s) => s.trim())
+    .filter((x) => x && !/^(index|noindex|all|none)$/i.test(x))
+  return [on ? 'index' : 'noindex', ...(extra.length ? extra : ['follow'])].join(',')
+}
 export const status = (d: any) =>
   d.archived || d.status === 'ARCHIVED'
     ? 'Archived'
@@ -186,7 +193,12 @@ export function ImageField({ label, v, set, path = false }: any) {
             </label>
             <div className="thumbs">
               {ws.media
-                .filter((r: any) => r.data.mime==="image/webp" && !r.data.archived && r.data.title.toLowerCase().includes(q.toLowerCase()))
+                .filter(
+                  (r: any) =>
+                    r.data.mime === 'image/webp' &&
+                    !r.data.archived &&
+                    r.data.title.toLowerCase().includes(q.toLowerCase()),
+                )
                 .map((r: any) => (
                   <button key={r.id} onClick={() => pick(r.id)}>
                     <img src={'/media/' + r.id} alt={r.data.alt} />
@@ -465,9 +477,9 @@ export function Seo({ d, set }: any) {
       <Text label="Canonical URL" placeholder="Automatic" {...bind('canonical')} />
       <Text label="Robots directive" {...bind('robots')} />
       <Check
-        label="Allow this page in search"
+        label="Search indexing enabled"
         v={!s.robots.includes('noindex')}
-        set={(x: boolean) => bind('robots').set(x ? 'index,follow' : 'noindex,follow')}
+        set={(x: boolean) => bind('robots').set(robots(s.robots, x))}
       />
       <ImageField label="Social image" {...bind('image')} />
       <details>

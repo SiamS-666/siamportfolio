@@ -25,7 +25,7 @@ export async function uploadFile(bytes:Buffer,type:string){
  await persist(bytes,key,type,db)
  return {key,width:1,height:1,size:bytes.length,mime:type,createdAt:new Date().toISOString()}
 }
-async function persist(body:Buffer,key:string,mime:string,tx:Tx){
+export async function persist(body:Buffer,key:string,mime:string,tx:Tx){
  if(s3)await s3.send(new PutObjectCommand({Bucket,Key:key,Body:body,ContentType:mime}))
  else if(process.env.DATABASE_URL||process.env.MEDIA_STORE==='database'){
   await tx.execute(isMySQL()?sql`insert into studio_files(file_key,body) values(${key},${body})`:sql`insert into studio_files(key,body) values(${key},decode(${body.toString('base64')},'base64'))`)

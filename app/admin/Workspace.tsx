@@ -1,10 +1,34 @@
-import { useState } from 'react'
-import { Mail, ArchiveRestore, ArrowLeft, FileText, ArrowUp, ArrowDown, Video, Download } from 'lucide-react'
-import { useUI, api, download, Text, Select, Check, ImageField, nice, format, imagePath } from './widgets'
+import { useState, useEffect } from 'react'
+import {
+  CalendarClock,
+  Globe,
+  Trash2,
+  Mail,
+  ArchiveRestore,
+  ArrowLeft,
+  FileText,
+  ArrowUp,
+  ArrowDown,
+  Video,
+  Download,
+} from 'lucide-react'
+import {
+  Modal,
+  useUI,
+  api,
+  download,
+  Text,
+  Select,
+  Check,
+  ImageField,
+  nice,
+  format,
+  imagePath,
+} from './widgets'
 export const regular = (r: any) => !['post', 'case'].includes(format(r.data))
 export const category = (d: any) =>
   d.topic ||
-  (/local-seo/.test(d.slug)
+  (/local-seo|dental-clinic/.test(d.slug)
     ? 'Local SEO'
     : /meta-ads/.test(d.slug)
       ? 'Meta Ads'
@@ -29,15 +53,47 @@ export function Asset({ r }: any) {
 const stages = ['New', 'Contacted', 'Qualified', 'Won', 'Closed']
 const date = (v: any) =>
   new Date(v).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' })
-export function Inbox() {
+function web(v: string) {
+  try {
+    const u = new URL(/^https?:\/\//i.test(v) ? v : 'https://' + v)
+    return /^https?:$/.test(u.protocol) && u.hostname.includes('.') && !u.username && !u.password
+      ? u.href
+      : ''
+  } catch {
+    return ''
+  }
+}
+export function Inbox({ initialId = '' }: any) {
+  const [deleting, ask] = useState(false)
   const { ws, run, mutate, busy, setDirty } = useUI()
   const [q, Q] = useState(''),
     [filter, F] = useState('All'),
     [sort, T] = useState('Newest'),
-    [id, I] = useState(''),
+    [id, I] = useState(initialId),
     [draft, D] = useState<any>(null)
   const row = ws.leads.find((r: any) => r.id === id),
     d = draft || row?.data
+  const website = d?.details.website || d?.details.site || d?.details.url || ''
+  const source = d?.details.sourcePage || ''
+  function mark(r: any, read: boolean) {
+    run(
+      async () =>
+        await mutate(
+          [
+            {
+              id: r.id,
+              kind: 'inquiries',
+              version: r.version,
+              data: { ...r.data, receivedAt: r.data.receivedAt || new Date(r.updated).toISOString(), read },
+            },
+          ],
+          true,
+        ),
+    )
+  }
+  useEffect(() => {
+    if (initialId && row && !row.data.read) mark(row, true)
+  }, [])
   const match = (r: any, f: string) =>
     f === 'Archived'
       ? r.data.archived
@@ -138,16 +194,23 @@ export function Inbox() {
                 key={r.id}
                 disabled={!!draft || busy}
                 aria-pressed={id === r.id}
-                onClick={() => I(r.id)}
+                onClick={() => {
+                  I(r.id)
+                  if (!r.data.read) mark(r, true)
+                }}
               >
                 <span>
                   <b>
                     {!r.data.read ? '● ' : ''}
                     {r.data.title}
                   </b>
-                  <small>{date(r.data.receivedAt || r.updated)}</small>
+                  <small>
+                    <CalendarClock size={13} /> {date(r.data.receivedAt || r.updated)}
+                  </small>
                 </span>
-                <small>{r.data.email}</small>
+                <small>
+                  {r.data.email} · {r.data.details.sourcePage || 'Source not recorded'}
+                </small>
                 <span>{r.data.message}</span>
                 <small>
                   {r.data.stage || 'New'} {r.data.followUp && ' · Follow-up ' + r.data.followUp}
@@ -168,24 +231,96 @@ export function Inbox() {
                     <ArrowLeft /> Inbox
                   </button>
                   <small>
+                    <CalendarClock size={14} />
                     {date(d.receivedAt || row.updated)} · #{id.slice(0, 8)}
                   </small>
                 </div>
-                <h2>{d.title}</h2>
-                <a href={'mailto:' + encodeURIComponent(d.email)}>{d.email}</a>
+                <div className="sender">
+                  <h2>{d.title}</h2>
+                  {website &&
+                    (web(website) ? (
+                      <a target="_blank" rel="noopener noreferrer" href={web(website)}>
+                        <Globe /> {website} ↗
+                      </a>
+                    ) : (
+                      <span>{website}</span>
+                    ))}
+                  <a href={'mailto:' + d.email}>
+                    <Mail /> {d.email}
+                  </a>
+                  <small>
+                    Submitted from{' '}
+                    {/^\/[a-z0-9/-]*$/i.test(source) && !source.startsWith('//') ? (
+                      <a href={source} target="_blank" rel="noopener">
+                        {source === '/' ? 'Homepage /' : source}
+                      </a>
+                    ) : (
+                      '· Not recorded'
+                    )}
+                  </small>
+                </div>
                 <p className="letter">{d.message}</p>
                 <div className="line">
-                  <a className="btn" href={'mailto:' + encodeURIComponent(d.email)}>
+                  <a className="btn" href={'mailto:' + d.email}>
                     <Mail /> Reply by email
                   </a>
+                  <a
+                    className="btn"
+                    href={'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(d.email)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Gmail ↗
+                  </a>
+                  <button disabled={busy || !!draft} onClick={() => mark(row, !d.read)}>
+                    Mark as {d.read ? 'unread' : 'read'}
+                  </button>
                   <button disabled={busy} onClick={() => save(true)}>
                     <ArchiveRestore />
                     {d.archived ? 'Restore' : 'Archive'}
                   </button>
                 </div>
+                <button className="danger" disabled={busy} onClick={() => ask(true)}>
+                  <Trash2 /> Delete message
+                </button>
+                {deleting && (
+                  <Modal title="Delete message?" close={() => ask(false)}>
+                    <p>Remove the inquiry from {d.title} and its private notes from the inbox?</p>
+                    <div className="line">
+                      <button onClick={() => ask(false)}>No, keep it</button>
+                      <button
+                        disabled={busy}
+                        className="danger"
+                        onClick={() =>
+                          run(async () => {
+                            await mutate([{ id, kind: 'inquiries', version: row.version, remove: true }])
+                            ask(false)
+                            reset()
+                            I('')
+                          })
+                        }
+                      >
+                        Yes, delete message
+                      </button>
+                    </div>
+                  </Modal>
+                )}
                 <dl>
                   {Object.entries(d.details)
-                    .filter(([k, v]) => v && !['trap', 'name', 'email', 'message'].includes(k))
+                    .filter(
+                      ([k, v]) =>
+                        v &&
+                        ![
+                          'trap',
+                          'name',
+                          'email',
+                          'message',
+                          'website',
+                          'site',
+                          'url',
+                          'sourcePage',
+                        ].includes(k),
+                    )
                     .map(([k, v]) => (
                       <div key={k}>
                         <dt>{nice(k)}</dt>
@@ -193,7 +328,7 @@ export function Inbox() {
                       </div>
                     ))}
                 </dl>
-                <Check label="Read" v={d.read} set={change('read')} />
+
                 <div className="mailFields">
                   <Select
                     label="Stage"

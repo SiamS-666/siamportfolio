@@ -19,7 +19,7 @@ export async function change(t:Tx,a:Actor,input:unknown,internal=false,snapshot?
  if(!internal&&!m.restore)requireOK(old?old.version===m.version:!m.version,409)
  if(m.remove)requireOK(old,404)
  if(m.trash!==undefined){
-  requireOK(k==='pages'&&old?.data.format==='post'&&!m.data&&!m.restore&&!m.remove&&m.archive===undefined,409)
+  requireOK(k==='pages'&&old&&old.data.slug!==''&&!m.data&&!m.restore&&!m.remove&&m.archive===undefined,409)
   requireOK(m.trash?!old.data.archived&&old.data.status!=='ARCHIVED':!!old.data.trashed,409)
   m.data={...old.data,archived:m.trash,trashed:m.trash}
  }

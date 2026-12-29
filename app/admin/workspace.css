@@ -224,3 +224,227 @@
     flex-wrap: wrap;
   }
 }
+
+/* Scope rail typography more narrowly than the login and public themes. */
+.studio aside.rail nav {
+  margin-inline: -14px;
+  padding-inline: 12px 6px;
+  scrollbar-color: #ffffff55 transparent;
+  overflow-x: hidden;
+}
+.studio aside.rail nav :is(span, button, small, em, svg),
+.studio aside.rail .account a :is(span, small),
+.studio aside.rail .site {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff;
+}
+.studio aside.rail nav button {
+  font-weight: 500;
+  gap: 10px;
+}
+.studio aside.rail nav small {
+  font-size: 10px;
+  opacity: 0.87;
+}
+.studio aside.rail nav button[aria-current] {
+  background: #286458;
+  box-shadow: inset 3px 0 #bcf5dc;
+}
+.studio aside.rail .account .avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.studio .library .sorting,
+.studio .pulseRow {
+  justify-content: flex-start;
+}
+.studio .library .sorting input[type='search'] {
+  flex: 0 1 305px;
+  width: 305px;
+  max-width: 100%;
+  margin: 0;
+}
+.studio .library .sorting select {
+  margin: 0;
+  max-width: 230px;
+}
+.studio .records {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 21px;
+  grid-template-columns: 18px minmax(0, 1fr) 106px 106px 120px;
+}
+.studio .records.cases {
+  grid-template-columns: 18px minmax(0, 1fr) 106px minmax(90px, 14%) 106px 120px;
+}
+.studio .records.posts {
+  grid-template-columns: 18px minmax(0, 1fr) 100px 11% 11% 100px 120px;
+}
+.studio .recordHead {
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--dim);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+.studio .recordHead span:last-child {
+  text-align: right;
+}
+.studio .records.entry:is(:hover, :focus-within) {
+  background: var(--mist);
+}
+.studio .entry.records .recordTitle,
+.studio .entry.records .recordTitle:hover {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: flex-start;
+  background: transparent;
+  text-decoration: none;
+  color: var(--brand);
+  transform: none;
+  box-shadow: none;
+}
+.studio .records .recordTitle b {
+  font-weight: 600;
+  color: var(--brand);
+}
+.studio .recordTitle .tile {
+  background: var(--bg);
+  color: var(--brand);
+  width: 34px;
+  height: 36px;
+  flex: none;
+}
+.studio .records .recordMeta {
+  width: auto;
+}
+.studio .records .rowTools {
+  justify-content: flex-end;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+.studio .records .rowTools button {
+  padding: 8px;
+}
+.studio .rowMenu {
+  display: grid;
+  gap: 5px;
+}
+.studio .rowMenu button {
+  justify-content: flex-start;
+  border-color: transparent;
+}
+.studio .rowMenu button:hover {
+  background: var(--mist);
+}
+.studio button.danger {
+  color: #b83835;
+}
+.studio.night button.danger {
+  color: #ffabab;
+}
+.studio .sender {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  font-size: 14px;
+}
+.studio .sender h2 {
+  font-size: 22px;
+  margin: 0;
+}
+.studio .sender svg,
+.studio .mailGrid small svg {
+  vertical-align: middle;
+  width: 15px;
+  height: 15px;
+}
+.studio .mailDetail small {
+  overflow-wrap: anywhere;
+}
+.studio .snapshot {
+  flex-wrap: wrap;
+}
+.studio .snapshot .maincell {
+  min-width: min(220px, 100%);
+}
+.studio .pulseRow {
+  margin: 18px 0;
+}
+.studio .writer textarea {
+  font: 16px/1.65 inherit;
+  min-height: 32vh;
+}
+.studio .writer .line {
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 10px 0;
+}
+@media (max-width: 1200px) {
+  .studio .recordHead.records {
+    display: none;
+  }
+  .studio .records.entry:not(.media) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  .studio .records.entry:not(.media) .recordTitle {
+    flex: 1 1 calc(100% - 42px);
+  }
+  .studio .records.entry .rowTools {
+    margin-left: auto;
+  }
+  .studio .records.entry .recordMeta {
+    width: auto;
+    flex: none;
+  }
+}
+@media (max-width: 640px) {
+  .studio .library .sorting input[type='search'] {
+    flex: 1 0 100%;
+  }
+  .studio .library .sorting select {
+    max-width: 100%;
+    flex: 1 1 140px;
+  }
+  .studio .records.entry:not(.media) {
+    padding: 14px;
+    gap: 10px;
+  }
+  .studio .records.entry .miniPic {
+    width: 48px;
+    height: 38px;
+  }
+}
+.studio .sender > a,
+.studio .mailGrid small:has(svg) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.studio .sender svg,
+.studio .mailGrid small svg {
+  flex: none;
+}
+.studio .writer textarea {
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.65;
+}
+@media (min-width: 971px) {
+  .studio .top .searchbar {
+    margin-left: 18px;
+    min-width: 264px;
+  }
+  .studio .top .searchbar kbd {
+    margin-left: auto;
+  }
+  .studio .top button[title='Change theme'] {
+    margin-left: auto;
+  }
+}
