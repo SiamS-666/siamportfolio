@@ -177,7 +177,7 @@ export function ImageField({ label, v, set, path = false }: any) {
               Upload new image
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp,image/avif"
                 onChange={(e) => {
                   const f = e.target.files?.[0]
                   if (f) run(async () => pick((await upload(f)).id))
@@ -186,7 +186,7 @@ export function ImageField({ label, v, set, path = false }: any) {
             </label>
             <div className="thumbs">
               {ws.media
-                .filter((r: any) => !r.data.archived && r.data.title.toLowerCase().includes(q.toLowerCase()))
+                .filter((r: any) => r.data.mime==="image/webp" && !r.data.archived && r.data.title.toLowerCase().includes(q.toLowerCase()))
                 .map((r: any) => (
                   <button key={r.id} onClick={() => pick(r.id)}>
                     <img src={'/media/' + r.id} alt={r.data.alt} />

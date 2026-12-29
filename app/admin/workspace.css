@@ -1,0 +1,226 @@
+.studio .rail :is(nav button, nav small, nav em, .site, .account a, .account small, .account button) {
+  color: #fff;
+}
+.studio .rail nav button[aria-current] {
+  color: white;
+  background: #27685a;
+}
+.studio .rail nav small {
+  letter-spacing: 0.12em;
+}
+.studio .library .sorting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 16px 20px;
+}
+.studio .library .sorting :is(input, select) {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+}
+.studio .library .sorting input[type='search'] {
+  flex: 1 1 190px;
+  min-width: 0;
+}
+.studio .library .sorting select {
+  flex: 0 1 auto;
+}
+.studio .filters {
+  background: var(--bg);
+  border-block: 1px solid var(--line);
+}
+.studio .entry .maincell {
+  min-width: 0;
+}
+.studio .entry .maincell b {
+  white-space: normal;
+  line-height: 1.4;
+  margin-bottom: 4px;
+}
+.studio .entry .miniPic {
+  width: 68px;
+  height: 46px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex: none;
+  background: var(--mist);
+}
+.studio .recordMeta {
+  width: clamp(80px, 8vw, 132px);
+  font-size: 13px;
+}
+.recordMeta small {
+  display: block;
+  margin-bottom: 3px;
+}
+.studio .entry .tools {
+  gap: 3px;
+}
+.studio .mailGrid {
+  display: grid;
+  grid-template-columns: minmax(260px, 38%) minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+  min-height: 490px;
+}
+.studio .mailList {
+  max-height: 74vh;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.studio .mailList button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 5px;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 18px;
+  font-weight: 400;
+}
+.studio .mailList button:hover,
+.studio .mailList button[aria-pressed='true'] {
+  background: var(--mist);
+  box-shadow: inset 3px 0 var(--brand);
+}
+.mailList button > span:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mailList button > span:nth-child(3) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio .mailList button > small:last-child {
+  color: var(--brand);
+  font-weight: 600;
+}
+.studio .mailDetail {
+  min-width: 0;
+  padding: clamp(16px, 2.3vw, 36px);
+}
+.studio .mailDetail h2 {
+  margin: 18px 0 3px;
+  font-size: 22px;
+}
+.studio .mailDetail .letter {
+  white-space: pre-wrap;
+  background: var(--mist);
+  color: var(--ink);
+  padding: 18px;
+  border-radius: 12px;
+  font-size: 15px;
+  line-height: 1.7;
+  margin: 20px 0;
+}
+.mailDetail dl > div {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  gap: 16px;
+}
+.mailDetail dd {
+  margin: 0;
+  text-align: right;
+}
+.mailDetail dt {
+  color: var(--dim);
+}
+.mailFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.studio .directory {
+  margin-bottom: 20px;
+}
+.studio .directory .pad {
+  max-width: 740px;
+}
+.studio .directory .entry {
+  flex-wrap: wrap;
+}
+.studio .pdfAsset,
+.studio video {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  height: 180px;
+  border-radius: 10px;
+  background: var(--mist);
+  color: var(--brand);
+}
+.studio .entry .tools button {
+  min-width: 32px;
+}
+@media (max-width: 1260px) {
+  .studio .entry:not(.media) {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .studio .entry .maincell {
+    flex: 1 1 44%;
+  }
+  .studio .entry .recordMeta {
+    width: auto;
+    min-width: 82px;
+    flex: 1;
+  }
+  .studio .entry .tools {
+    margin-left: auto;
+  }
+}
+@media (max-width: 760px) {
+  .studio .mailGrid {
+    display: block;
+    min-height: 0;
+  }
+  .mailGrid.reading .mailList,
+  .mailGrid:not(.reading) .mailDetail {
+    display: none;
+  }
+  .studio .mailList {
+    border: 0;
+  }
+  .studio .entry:not(.media) .maincell {
+    flex: 1 1 53%;
+    width: auto;
+  }
+  .studio .entry .recordMeta {
+    font-size: 12px;
+    flex: 1 0 25%;
+  }
+  .studio .entry .tools {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .studio .library .sorting {
+    padding: 12px;
+  }
+  .studio .library .sorting select {
+    flex: auto;
+  }
+  .studio .mailFields {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .studio .entry .miniPic {
+    width: 52px;
+    height: 40px;
+  }
+  .studio .directory .line {
+    flex-wrap: wrap;
+  }
+}

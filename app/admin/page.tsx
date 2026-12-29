@@ -67,14 +67,20 @@ import {
   format,
 } from './widgets'
 import './studio.css'
+import {Video,ContactRound} from 'lucide-react'
+import {Inbox as Mailbox,Directory,Asset,regular,category,authorName,fileType} from './Workspace'
+import {imagePath} from './widgets'
+import './workspace.css'
 const nav: any[] = [
   ['Workspace', 'Dashboard', LayoutDashboard],
   ['', 'Pages', Files],
   ['', 'Blog posts', Newspaper],
+  ['', 'Authors', ContactRound,true],
   ['', 'Case studies', BriefcaseBusiness],
   ['', 'Projects', Layers],
   ['', 'Categories', FolderOpen],
   ['', 'Media library', Images],
+  ['', 'Videos', Video],
   ['Appearance', 'Menus & footer', PanelsTopLeft, true],
   ['', 'Global styles', Palette, true],
   ['Growth', 'Search & SEO', ChartNoAxesCombined, true],
@@ -86,6 +92,7 @@ const nav: any[] = [
   ['', 'Import & export', ArchiveRestore, true],
 ]
 const model: any = {
+  Videos:'media',
   'Media library': 'media',
   Projects: 'projects',
   Categories: 'categories',
@@ -100,7 +107,7 @@ const labels: any = {
   blog: 'Blog index',
 }
 const badge = (r: any) => (
-  <span className={'badge ' + status(r.data)}>{r.hasDraft ? 'Live + draft' : status(r.data)}</span>
+  <span className={'badge ' + status(r.data)}>{r.data.trashed?'Trash':r.hasDraft&&!r.data.archived ? 'Live + draft' : status(r.data)}</span>
 )
 function Title({ title, desc, children }: any) {
   return (
@@ -121,16 +128,16 @@ function Empty({ text }: any) {
     </div>
   )
 }
-function UploadButton({ id }: any) {
+function UploadButton({ id, accept }: any) {
   const { run, upload, notify } = useUI()
   return (
     <label className="file">
       <Upload />
-      {id ? 'Replace' : 'Upload images'}
+      {id ? 'Replace' : accept==='video/mp4'?'Upload MP4':'Upload files'}
       <input
         type="file"
         multiple={!id}
-        accept="image/png,image/webp,image/avif,image/jpeg"
+        accept={accept||'image/png,image/webp,image/avif,image/jpeg,application/pdf,video/mp4'}
         onChange={(e) => {
           const files = Array.from(e.target.files || [])
           e.target.value = ''
@@ -152,9 +159,9 @@ function Dashboard() {
     live = pages.filter((p: any) => status(p.data) === 'Published').length
   const count = pages.filter((p: any) => p.hasDraft || status(p.data) === 'Draft').length
   const stats: any[] = [
-    ['Pages', pages.length, live + ' published', Files],
+    ['Pages', pages.filter(regular).length, pages.filter(regular).filter((p:any)=>status(p.data)==='Published').length+' published', Files],
     ['Blog posts', pages.filter((p: any) => format(p.data) === 'post').length, 'Articles', Newspaper],
-    ['Media library', ws.media.length, 'Images', Images],
+    ['Media library', ws.media.length, 'Files', Images],
     admin
       ? ['Inquiries', ws.leads.length, ws.leads.filter((r: any) => !r.data.read).length + ' unread', Inbox]
       : ['Projects', ws.projects.length, 'Portfolio', Layers],
@@ -327,26 +334,28 @@ function Dashboard() {
 }
 function Library({ view }: any) {
   const { ws, open, admin, run, create, mutate, edit, duplicate, go, notify } = useUI()
+  const [sort,Sort]=useState('Recently updated'),[cat,Cat]=useState(''),[writer,Writer]=useState(''),[type,Type]=useState(view==='Videos'?'Videos':'All files')
+  const posts=view==='Blog posts',cases=view==='Case studies'
   const [q, Q] = useState(''),
     [filter, F] = useState('All'),
     [selected, S] = useState<string[]>([]),
     [limit, L] = useState(25)
   const pages = !!actions[view],
-    media = view === 'Media library',
+    media = view === 'Media library'||view==='Videos',
     leads = view === 'Inquiries',
     kind = model[view] || 'pages'
   const rows = pages
-    ? ws.pages.filter((r: any) => view === 'Pages' || format(r.data) === actions[view])
+    ? ws.pages.filter((r: any) => view === 'Pages' ? regular(r) : format(r.data) === actions[view])
     : leads
       ? ws.leads
-      : ws[kind]
+      : ws[kind].filter((r:any)=>!media||type==='All files'||fileType(r.data)===type)
   const options = pages
-    ? ['All', 'Published', 'Draft', 'Scheduled', 'Archived']
+    ? ['All', 'Published', 'Draft', 'Scheduled', 'Archived',...(posts?['Trash']:[])]
     : leads
       ? ['All', 'Unread', 'New', 'Contacted', 'Qualified', 'Won', 'Closed', 'Archived']
       : ['All', 'Archived']
   const match = (r: any, f: string) =>
-    f === 'Archived'
+    f==='Trash'?!!r.data.trashed:r.data.trashed?false:f === 'Archived'
       ? r.data.archived || r.data.status === 'ARCHIVED'
       : !r.data.archived &&
         (f === 'All' ||
@@ -359,12 +368,18 @@ function Library({ view }: any) {
               : false))
   const showing = rows.filter(
     (r: any) =>
-      match(r, filter) &&
+      match(r, filter) && (!cat||category(r.data)===cat)&&(!writer||authorName(r.data,ws)===writer)&&
       [r.data.title, r.data.slug, r.data.email, r.data.message]
         .join(' ')
         .toLowerCase()
         .includes(q.toLowerCase()),
   )
+  const links=view==='Media library'&&filter==='All'&&['Videos','All files'].includes(type)
+    ? (ws.settings?.data.videos||[]).filter((v:any)=>!v.hidden&&[v.title,v.label].join(' ').toLowerCase().includes(q.toLowerCase())):[]
+  const stamp=(r:any)=>Date.parse(r.data.publishAt||r.data.createdAt||r.updated)||0
+  showing.sort((a:any,b:any)=>sort==='Title A–Z'?a.data.title.localeCompare(b.data.title):sort==='Title Z–A'?b.data.title.localeCompare(a.data.title):sort==='Newest'?stamp(b)-stamp(a):sort==='Oldest'?stamp(a)-stamp(b):Date.parse(b.updated)-Date.parse(a.updated))
+  const choices=(get:(r:any)=>string)=>Array.from(new Set<string>(rows.map(get))).sort().map(x=><option key={x}>{x}</option>)
+  const trash=(rs:any[],flag:boolean)=>{if(confirm(flag?'Move selected posts to Trash?':'Restore posts to their previous publication status?'))run(async()=>{await mutate(rs.map(r=>({kind:'pages',id:r.id,version:r.version,trash:flag})));S([])})}
   const chosen = showing.filter((r: any) => selected.includes(r.id))
   const protect = (r: any) =>
     (kind === 'pages' && !r.data.slug) ||
@@ -389,7 +404,7 @@ function Library({ view }: any) {
         title={view}
         desc={
           media
-            ? 'Manage images, descriptions and focal points. Up to 8 MB per file.'
+            ? 'Public files · JPG, PNG, WebP, AVIF, PDF and MP4 · Up to 8 MB each.'
             : leads
               ? 'The 500 most recent submissions. Export the full inbox at any time.'
               : pages
@@ -400,7 +415,7 @@ function Library({ view }: any) {
         }
       >
         {media ? (
-          <UploadButton />
+          <UploadButton accept={view==='Videos'?'video/mp4':undefined}/>
         ) : leads ? (
           <button
             onClick={() =>
@@ -437,6 +452,7 @@ function Library({ view }: any) {
           </>
         )}
       </Title>
+      {view==='Videos'&&admin&&<Directory videos/>}
       <section className="library">
         <div className="line sorting">
           <div className="tabs">
@@ -453,6 +469,7 @@ function Library({ view }: any) {
               </button>
             ))}
           </div>
+          </div><div className="line sorting filters">
           <input
             type="search"
             aria-label="Search records"
@@ -460,12 +477,23 @@ function Library({ view }: any) {
             value={q}
             onChange={(e) => Q(e.target.value)}
           />
+          {(posts||cases)&&<select aria-label="Filter category" value={cat} onChange={e=>Cat(e.target.value)}><option value="">All categories</option>{choices(r=>category(r.data))}</select>}
+          {posts&&<select aria-label="Filter author" value={writer} onChange={e=>Writer(e.target.value)}><option value="">All authors</option>{choices(r=>authorName(r.data,ws))}</select>}
+          {media&&view!=='Videos'&&<select aria-label="File type" value={type} onChange={e=>Type(e.target.value)}>{['All files','Images','Documents','Videos'].map(t=><option key={t}>{t}</option>)}</select>}
+          <select aria-label="Sort records" value={sort} onChange={e=>Sort(e.target.value)}>{['Recently updated','Newest','Oldest','Title A–Z','Title Z–A'].map(t=><option key={t}>{t}</option>)}</select>
+          {posts&&admin&&<button onClick={()=>go('Activity & revisions')}><History/>Activity & revisions</button>}
         </div>
+        {links.map((v:any)=><div key={v.id} className="entry">
+          <img loading="lazy" className="miniPic" alt="" src={'https://i.ytimg.com/vi/'+v.video+'/mqdefault.jpg'}/>
+          <a className="maincell" target="_blank" rel="noopener" href={'https://youtu.be/'+v.video}>{v.title}<small>YouTube · {v.label}</small></a>
+          <button onClick={()=>go('Videos')}>Manage videos</button>
+        </div>)}
         {chosen.length > 0 && (
           <div className="line pad">
-            <button onClick={() => archive(chosen, filter !== 'Archived')}>
+            {posts&&filter!=='Archived'&&<button onClick={()=>trash(chosen,filter!=='Trash')}>{filter==='Trash'?'Restore posts':'Move to Trash'}</button>}
+            {filter!=='Trash'&&<button onClick={() => archive(chosen, filter !== 'Archived')}>
               {filter === 'Archived' ? 'Restore' : 'Archive'} {chosen.length} selected
-            </button>
+            </button>}
             <button onClick={() => S([])}>Clear</button>
           </div>
         )}
@@ -477,7 +505,7 @@ function Library({ view }: any) {
             const editor = () => (pages ? open(r) : edit(r))
             return (
               <div key={r.id} className={'entry ' + (media ? 'media' : '')}>
-                {media && <img loading="lazy" alt={d.alt} src={'/media/' + r.id} />}
+                {media && <Asset r={r}/>}
                 {can && !protect(r) && (
                   <input
                     type="checkbox"
@@ -488,16 +516,14 @@ function Library({ view }: any) {
                     }
                   />
                 )}
-                <button className="maincell" onClick={editor}>
+                {posts&&<img className="miniPic" alt="" loading="lazy" src={imagePath(d.cover||d.heroImage||'/static/journal/cover-0.webp')}/>}
+                <button className="maincell" disabled={!!d.trashed} onClick={editor}>
                   <b>{d.title}</b>
                   <small>
                     {pages || d.slug
                       ? '/' + d.slug
                       : media
-                        ? d.width +
-                          ' × ' +
-                          d.height +
-                          ' · ' +
+                        ? (fileType(d)==='Images'?d.width+' × '+d.height:fileType(d))+' · '+
                           Math.ceil(d.size / 1024) +
                           ' KB · ' +
                           (ws.usage.find((x: any) => x.asset_id === r.id)?.total || 0) +
@@ -505,6 +531,9 @@ function Library({ view }: any) {
                         : d.email + ' · ' + d.message}
                   </small>
                 </button>
+                {posts&&<div className="recordMeta"><small>Author</small>{authorName(d,ws)}</div>}
+                {(posts||cases)&&<div className="recordMeta"><small>Category</small>{category(d)}</div>}
+                {pages&&<div className="recordMeta"><small>{posts&&d.publishAt?'Publication':'Updated'}</small>{fmt(d.publishAt&&posts?d.publishAt:r.updated)}</div>}
                 {pages || kind === 'projects' ? (
                   badge(r)
                 ) : leads ? (
@@ -513,11 +542,11 @@ function Library({ view }: any) {
                   </span>
                 ) : null}
                 <div className="line tools">
-                  <button onClick={editor} title="Edit">
+                  {!d.trashed&&<button onClick={editor} title="Edit">
                     <Pencil />
                     {pages ? 'Edit' : ''}
-                  </button>
-                  {pages && (
+                  </button>}
+                  {pages && !d.trashed && (
                     <>
                       <button
                         title={r.hasDraft ? 'Preview published version' : 'Preview saved page'}
@@ -538,7 +567,7 @@ function Library({ view }: any) {
                   {media && (
                     <>
                       <button
-                        title="Copy image URL"
+                        title="Copy file URL"
                         onClick={() =>
                           run(async () => {
                             await navigator.clipboard.writeText(location.origin + '/media/' + r.id)
@@ -548,15 +577,16 @@ function Library({ view }: any) {
                       >
                         <Link2 />
                       </button>
-                      {admin && <UploadButton id={r.id} />}
+                      {admin && <UploadButton id={r.id} accept={d.mime==='image/webp'?'image/png,image/jpeg,image/webp,image/avif':d.mime}/>}
                     </>
                   )}
-                  {can && !protect(r) && (
+                  {posts&&can&&filter!=='Archived'&&<button title={d.trashed?'Restore post':'Move to Trash'} onClick={()=>trash([r],!d.trashed)}>{d.trashed?'Restore':<Trash2/>}</button>}
+                  {can && !protect(r) && !d.trashed && (
                     <button title={archived ? 'Restore' : 'Archive'} onClick={() => archive([r], !archived)}>
                       <ArchiveRestore />
                     </button>
                   )}
-                  {admin && archived && !protect(r) && (
+                  {admin && archived && (!posts||d.trashed) && !protect(r) && (
                     <button title="Delete permanently" onClick={() => remove(r)}>
                       <Trash2 />
                     </button>
@@ -566,7 +596,7 @@ function Library({ view }: any) {
             )
           })}
         </div>
-        {!showing.length && (
+        {!showing.length && !links.length && (
           <Empty
             text={q || filter !== 'All' ? 'No items match this view.' : 'No ' + view.toLowerCase() + ' yet.'}
           />
@@ -1025,45 +1055,16 @@ function RecordForm({ row, close }: any) {
     <Modal
       title={
         (row.id ? 'Edit ' : 'New ') +
-        ({ projects: 'project', categories: 'category', media: 'image', inquiries: 'inquiry' } as any)[k]
+        ({ projects: 'project', categories: 'category', media: 'file', inquiries: 'inquiry' } as any)[k]
       }
       close={leave}
     >
       <div className="pad">
-        {k === 'inquiries' ? (
+        {k === 'media' ? (
           <>
-            <h2>{d.title}</h2>
-            <a href={'mailto:' + d.email}>{d.email}</a>
-            <p>{d.message}</p>
-            <details>
-              <summary>Form details</summary>
-              {Object.entries(d.details).map(([key, val]) => (
-                <div className="pair" key={key}>
-                  {nice(key)}
-                  <b>{String(val)}</b>
-                </div>
-              ))}
-            </details>
-            <Toggle label="Read" {...bind('read')} />
-            <Select
-              label="Stage"
-              v={d.stage || 'New'}
-              set={bind('stage').set}
-              options={{
-                New: 'New',
-                Contacted: 'Contacted',
-                Qualified: 'Qualified',
-                Won: 'Won',
-                Closed: 'Closed',
-              }}
-            />
-            <Text label="Private notes" multi {...bind('notes')} />
-          </>
-        ) : k === 'media' ? (
-          <>
-            <img src={'/media/' + row.id} alt={d.alt} />
+            <Asset r={row}/>
             <Text label="Title" {...bind('title')} />
-            <Text label="Alternative text" {...bind('alt')} />
+            {d.mime==='image/webp'&&<><Text label="Alternative text" {...bind('alt')} />
             {['x', 'y'].map((axis) => (
               <Text
                 key={axis}
@@ -1074,7 +1075,7 @@ function RecordForm({ row, close }: any) {
                 step="0.01"
                 {...bind(axis)}
               />
-            ))}
+            ))}</>}
           </>
         ) : (
           <>
@@ -1236,7 +1237,7 @@ export default function Studio() {
   const content =
     view === 'Dashboard' ? (
       <Dashboard />
-    ) : actions[view] || model[view] ? (
+    ) : view==='Inquiries'? <Mailbox/>: view==='Authors'? <><Title title="Authors"/><Directory/></>: actions[view] || model[view] ? (
       <Library view={view} key={view} />
     ) : view === 'Maintenance mode' ? (
       <MaintenancePanel />
@@ -1274,7 +1275,7 @@ export default function Studio() {
             close={() => {
               D(null)
               Err('')
-              go('Pages')
+              go(actions[view]?view:'Pages')
             }}
           />
         ) : (
@@ -1303,9 +1304,9 @@ export default function Studio() {
                     >
                       <Icon />
                       <span>{name}</span>
-                      {name === 'Pages' && <em>{ws.pages.length}</em>}
-                      {name === 'Inquiries' && !!ws.leads.filter((x: any) => !x.data.read).length && (
-                        <em>{ws.leads.filter((x: any) => !x.data.read).length}</em>
+                      {actions[name]&&<em>{ws.pages.filter((r:any)=>!r.data.archived&&(name==='Pages'?regular(r):format(r.data)===actions[name])).length}</em>}
+                      {name === 'Inquiries' && !!ws.leads.filter((x: any) => !x.data.read&&!x.data.archived).length && (
+                        <em>{ws.leads.filter((x: any) => !x.data.read&&!x.data.archived).length}</em>
                       )}
                     </button>
                   </div>
@@ -1386,7 +1387,7 @@ export default function Studio() {
                         onChange={(e) => Q(e.target.value)}
                       />
                       {ws.pages
-                        .filter((r: any) => matches(r.data.title + ' ' + r.data.slug))
+                        .filter((r: any) => !r.data.trashed && matches(r.data.title + ' ' + r.data.slug))
                         .map((r: any) =>
                           button('/' + r.data.slug + ' · ' + r.data.title, () => open(r), FileText),
                         )}

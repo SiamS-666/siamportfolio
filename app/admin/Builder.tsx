@@ -1,3 +1,4 @@
+import {category} from './Workspace'
 import { useState, useEffect, useRef } from 'react'
 import {
   ArrowLeft,
@@ -443,7 +444,7 @@ export default function Builder({ initial, close, back }: any) {
                 })
               }
             >
-              <FileClock />
+              <FileClock />{d.format==='post'?'Revisions':''}
             </button>
           )}
         </div>
@@ -598,14 +599,14 @@ export default function Builder({ initial, close, back }: any) {
                     ...d,
                     title,
                     ...(!doc.version &&
-                    (!d.slug || d.slug === (d.format === 'post' ? 'blog/' : '') + slugify(d.title))
-                      ? { slug: (d.format === 'post' ? 'blog/' : '') + slugify(title) }
+                    (!d.slug || d.slug === (d.format === 'post' ? 'blog/' : d.format==='case'?'case-study/':'') + slugify(d.title))
+                      ? { slug: (d.format === 'post' ? 'blog/' : d.format==='case'?'case-study/':'') + slugify(title) }
                       : {}),
                   })
                 }
               />
               <Text
-                label="URL path"
+                label={d.format==='post'?'URL slug':'URL path'}
                 disabled={home}
                 placeholder={home ? '/' : 'my-page'}
                 v={d.slug}
@@ -618,8 +619,9 @@ export default function Builder({ initial, close, back }: any) {
                   set({ ...d, slug, seo: { ...d.seo, canonical: '' } })
                 }}
               />
+              {d.format==='post'&&<button onClick={()=>set({...d,slug:'blog/'+slugify(d.title),seo:{...d.seo,canonical:''}})}>Generate slug from title</button>}
               <Select
-                label="Content type"
+                label="Content type" 
                 v={format(d)}
                 set={bind('format').set}
                 options={{
@@ -632,7 +634,7 @@ export default function Builder({ initial, close, back }: any) {
               />
               {d.format === 'post' && (
                 <>
-                  <ImageField label="Article hero (defaults to cover)" {...bind('heroImage')} />
+                  <ImageField label="Article hero (defaults to featured image)" {...bind('heroImage')} />
                   <Text label="Quick answer" multi {...bind('quickAnswer')} />
                   <Text
                     label="Reader checklist"
@@ -640,7 +642,7 @@ export default function Builder({ initial, close, back }: any) {
                     hint="One task per line. Leave empty to hide."
                     {...bind('checklist')}
                   />
-                  <Text label="Topic filter" maxLength={60} placeholder="SEO strategy" {...bind('topic')} />
+                  <Text label="Category / topic" maxLength={60} placeholder="SEO strategy" {...bind('topic')} />
                   <Text
                     label="Additional tags"
                     maxLength={300}
@@ -664,11 +666,14 @@ export default function Builder({ initial, close, back }: any) {
                     hint="Lower numbers appear first."
                     {...bind('order')}
                   />
-                  <Text label="Author" {...bind('author')} />
+                  <Select label="Author profile" options={{'':'Default or custom byline',...Object.fromEntries(ws.authors.map((a:any)=>[a.id,a.name]))}} v={d.authorId||''} set={(id:string)=>set({...d,authorId:id||undefined,author:ws.authors.find((a:any)=>a.id===id)?.name||'Siam Samin'})}/>
+                  {!d.authorId&&<Text label="Author" {...bind('author')} />}
                   <Text label="Excerpt" multi {...bind('excerpt')} />
                 </>
               )}
-              {!d.template && <ImageField label="Cover image" {...bind('cover')} />}
+              {format(d)==='case'&&<><Text label="Category" {...bind('topic')} v={d.topic??category(d)} maxLength={60}/><Text label="Project summary" multi {...bind('excerpt')}/><Text label="Services and industry" {...bind('tags')} maxLength={300}/></>}
+              {['case','post'].includes(format(d))&&<details><summary>Search preview & metadata</summary><Seo d={d} set={set}/></details>}
+              {!d.template && <ImageField label="Featured image" {...bind('cover')} />}
               {d.format === 'blog' && <Text label="Intro under headline" multi {...bind('excerpt')} />}
               {(!published || status(live) === 'Scheduled' || d.format === 'post') && (
                 <>

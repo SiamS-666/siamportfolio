@@ -207,3 +207,33 @@ test('shared menu, breadcrumbs, canonical and maintenance mode are consistent',a
  }finally{await db.execute(sql`update records set data=jsonb_set(data,'{maintenance}','false'::jsonb) where id=${setting.id}`)}
  assert.equal((await serve(req,'')).status,200)
 })
+
+test('Author profile, Trash, restore and removal of a post with its sections',async()=>{
+ const {save}=await import('../lib/store')
+ const {serve}=await import('../lib/render')
+ const actor={role:'ADMIN',email:'owner@example.org',ip:'local'}
+ const settings=await one(sql`select * from records where kind='site_settings'`)
+ const profile={id:crypto.randomUUID(),name:'Guest Writer',role:'Editor',bio:'Local test biography',photo:'',url:''}
+ await save(actor,{kind:'site_settings',id:settings.id,version:settings.version,data:{...settings.data,authors:[profile]}})
+ const post=await one(sql`select * from records where slug='blog/ai-overviews'`)
+ const key={kind:'pages',id:post.id}
+ const render=()=>serve(new Request('https://siamsamin.com/'),post.data.slug)
+ let r=await save(actor,{...key,version:post.version,data:{...post.data,authorId:profile.id}})
+ assert.match(await (await render()).text(),/Local test biography/)
+ r=await save(actor,{...key,version:r.version,trash:true})
+ assert.equal((await render()).status,404)
+ r=await save(actor,{...key,version:r.version,trash:false})
+ assert.equal((await render()).status,200)
+ r=await save(actor,{...key,version:r.version,trash:true})
+ await save(actor,{...key,version:r.version,remove:true})
+ assert.equal((await render()).status,404)
+})
+test('PDF storage round trip and mislabeled media rejection',async()=>{
+ const {uploadFile,readAsset,discard}=await import('../lib/media')
+ const bytes=Buffer.from('%PDF-1.4\n%example\n%%EOF')
+ const pdf=await uploadFile(bytes,'application/pdf')
+ assert.deepEqual(Buffer.from(await readAsset(pdf.key)),bytes)
+ await discard(pdf.key)
+ await assert.rejects(uploadFile(bytes,'video/mp4'))
+ await assert.rejects(uploadFile(Buffer.alloc(40),'application/pdf'))
+})

@@ -21,6 +21,7 @@ export async function workspace(user: Actor) {
   return {
     user,
     pages,
+    authors: settings?.data.authors || [],
     settings: admin ? settings : null,
     indexable: process.env.INDEXABLE === 'true',
     engine: isMySQL() ? 'MySQL' : 'PostgreSQL',

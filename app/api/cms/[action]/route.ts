@@ -7,7 +7,7 @@ import {db,isMySQL,rows,one,sql,json} from '../../../../lib/db'
 import {change,mutation,save,requireOK} from '../../../../lib/store'
 import {actor,csrf,login,logout,ip,sign,limit,secure,setupStatus,initialAdmin,editAccount} from '../../../../lib/auth'
 import {kind,schemas} from '../../../../lib/model'
-import {upload,discard} from '../../../../lib/media'
+import {uploadFile,discard} from '../../../../lib/media'
 const ok=(v:any)=>NextResponse.json(v,{headers:{'Cache-Control':'no-store'}})
 async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
  const {action}=await ctx.params,q=r.nextUrl.searchParams,post=r.method==='POST'
@@ -43,7 +43,7 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
    await limit('contact:'+ip(r),8)
    const b=z.record(z.string().max(50),z.string().max(1500)).parse(await r.json())
    requireOK(!b.trap&&Object.keys(b).length<=25)
-   await save({role:'ADMIN',email:'visitor',ip:ip(r)},{kind:'inquiries',data:{title:b.name,email:b.email,message:z.string().trim().min(1).parse(b.message||b.goal),read:false,details:b}})
+   await save({role:'ADMIN',email:'visitor',ip:ip(r)},{kind:'inquiries',data:{receivedAt:new Date().toISOString(),title:b.name,email:b.email,message:z.string().trim().min(1).parse(b.message||b.goal),read:false,details:b}})
    return ok({received:true})
   }
  }
@@ -93,7 +93,8 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
   requireOK(file instanceof File&&file.size<=8000000)
   const old=id?await one(sql`select * from records where kind='media' and id=${z.uuid().parse(id)}`):null
   requireOK(!id||old&&admin,403)
-  const info=await upload(Buffer.from(await file.arrayBuffer()))
+  if(old)requireOK(old.data.mime===(file.type.startsWith('image/')?'image/webp':file.type))
+  const info=await uploadFile(Buffer.from(await file.arrayBuffer()),file.type)
   try{result=await save(user,{kind:'media',id:old?.id,version:old?.version,data:{title:file.name,alt:'',x:.5,y:.5,...old?.data,...info}},true)}catch(e){await discard(info.key);throw e}
  }else if(action==='save'){
   const batch=z.array(mutation).min(1).max(150).parse(await r.json())

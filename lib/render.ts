@@ -47,9 +47,18 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   if(!uid.test(id))return missing()
   const m=await one(sql`select data from records where kind='media' and id=${id}`)
   if(!m||m.data.archived)return missing()
-  const headers={'Content-Type':'image/webp','Cache-Control':'private,no-cache',ETag:'"'+m.data.key+'"'}
+  const headers={'Content-Type':m.data.mime,'X-Content-Type-Options':'nosniff',...(m.data.mime==='application/pdf'?{'Content-Disposition':'attachment; filename="document.pdf"','Content-Security-Policy':"sandbox; default-src 'none'"}:{}),'Cache-Control':'private,no-cache',ETag:'"'+m.data.key+'"'}
   if(req.headers.get('if-none-match')===headers.ETag)return new Response(null,{status:304,headers})
-  return new Response(new Uint8Array(await readAsset(m.data.key)),{headers})
+  const body=new Uint8Array(await readAsset(m.data.key))
+  if(m.data.mime==='video/mp4'){
+   const match=/^bytes=(\d+)-(\d*)$/.exec(req.headers.get('range')||'')
+   if(match){
+    const start=Number(match[1]),end=Math.min(body.length-1,Number(match[2]||body.length-1))
+    if(start>end)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+body.length}})
+    return new Response(body.slice(start,end+1),{status:206,headers:{...headers,'Accept-Ranges':'bytes','Content-Range':'bytes '+start+'-'+end+'/'+body.length}})
+   }
+  }
+  return new Response(body,{headers})
  }
  const settings=(await one(sql`select data from records where kind='site_settings'`))?.data
  if(!settings)return missingPage()
@@ -72,6 +81,10 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   return red&&publicRecord(red.data)?Response.redirect(base+'/'+red.data.slug,308):missingPage()
  }
  const d=rec.data
+ if(d.format==='post'&&d.authorId){
+  const profile=settings.authors?.find((a:any)=>a.id===d.authorId)
+  if(profile){d.author=profile.name;d.authorProfile=profile}
+ }
  if(!preview&&!publicRecord(d))return missingPage()
  const blocks=(canvas?.blocks|| (await rows(sql`select data from page_sections s join records r on s.id=r.id where page_id=${rec.id} order by sort_order,s.id`)).map(r=>r.data)).filter(b=>b.visible&&!b.archived)
  const tpl=d.template?template(d.template,d):null

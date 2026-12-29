@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto'
 import {z} from 'zod'
 export function requireOK(ok:unknown,status=400):asserts ok{if(!ok)throw Object.assign(Error('Request rejected'),{status})}
 export type Actor={role:string,email:string,ip:string}
-export const mutation=z.strictObject({kind,copyFrom:z.uuid().optional(),id:z.uuid().optional(),version:z.number().int().optional(),data:z.unknown().optional(),archive:z.boolean().optional(),remove:z.boolean().optional(),restore:z.uuid().optional()})
+export const mutation=z.strictObject({kind,copyFrom:z.uuid().optional(),id:z.uuid().optional(),version:z.number().int().optional(),data:z.unknown().optional(),trash:z.boolean().optional(),archive:z.boolean().optional(),remove:z.boolean().optional(),restore:z.uuid().optional()})
 export async function change(t:Tx,a:Actor,input:unknown,internal=false,snapshot?:any){
  let m=mutation.parse(input)
  if(m.restore){
@@ -18,21 +18,33 @@ export async function change(t:Tx,a:Actor,input:unknown,internal=false,snapshot?
  if(k==='site_settings')requireOK(!m.remove,409)
  if(!internal&&!m.restore)requireOK(old?old.version===m.version:!m.version,409)
  if(m.remove)requireOK(old,404)
+ if(m.trash!==undefined){
+  requireOK(k==='pages'&&old?.data.format==='post'&&!m.data&&!m.restore&&!m.remove&&m.archive===undefined,409)
+  requireOK(m.trash?!old.data.archived&&old.data.status!=='ARCHIVED':!!old.data.trashed,409)
+  m.data={...old.data,archived:m.trash,trashed:m.trash}
+ }
  if(m.archive!==undefined){
+  requireOK(!old?.data.trashed,409)
   requireOK(old&&!m.remove&&!m.restore&&!m.data,409)
   m.data={...old.data,archived:m.archive}
  }
  const d:any=m.remove?old.data:schemas[k].parse(m.data)
+ if(k==='pages'&&d.trashed)requireOK(d.archived,409)
  if(k==='pages' && old?.data.slug==='')requireOK(!m.remove && !d.archived && d.slug==='' && d.status==='PUBLISHED' && !d.publishAt,409)
  if(k==='media'&&(m.remove||d.archived))requireOK(!await one(sql`select 1 from media_usage where asset_id=${id} limit 1`,t),409)
  requireOK(allowed(a.role,k,d,old?.data),403)
- if(k==='media'&&!internal&&!m.restore)requireOK(old&&d.key===old.data.key&&d.size===old.data.size&&d.width===old.data.width&&d.height===old.data.height,403)
+ if(k==='media'&&!internal&&!m.restore)requireOK(old&&d.mime===old.data.mime&&d.key===old.data.key&&d.size===old.data.size&&d.width===old.data.width&&d.height===old.data.height,403)
  if(k==='sections'){
   const p=await one(sql`select data from records where id=${d.page} and kind='pages' for update`,t)
   requireOK(p&&(!old||d.page===old.data.page))
   requireOK(a.role==='ADMIN'||p.data.status==='DRAFT',403)
  }
  if(old)await t.execute(sql`insert into content_revisions(id,entity_id,kind,data,version) values(${randomUUID()},${id},${k},${json(snapshot||old.data)},${old.version})`)
+ if(m.remove&&k==='pages'&&old.data.trashed){
+  requireOK(a.role==='ADMIN',403)
+  const children=await rows(sql`select r.id,r.version from records r join page_sections s on r.id=s.id where s.page_id=${id}`,t)
+  for(const child of children)await change(t,a,{kind:'sections',id:child.id,version:child.version,remove:true})
+ }
  if(m.remove)await t.execute(sql`delete from records where id=${id}`)
  else{
   if(old)await t.execute(sql`update records set data=${json(d)},version=version+1,updated=now() where id=${id}`)

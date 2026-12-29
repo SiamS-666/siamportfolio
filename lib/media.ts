@@ -12,11 +12,25 @@ export async function upload(bytes:Buffer,original=false,tx:Tx=db){
  requireOK(['jpeg','png','webp','avif','heif'].includes(m.format||'')&&(m.pages||1)===1)
  const body=original?bytes:await image.rotate().resize({width:2400,height:2400,fit:'inside',withoutEnlargement:true}).webp({quality:86}).toBuffer()
  const {width,height}=await sharp(body).metadata(),key=randomUUID()+'.webp'
- if(s3)await s3.send(new PutObjectCommand({Bucket,Key:key,Body:body,ContentType:'image/webp'}))
+ await persist(body,key,'image/webp',tx)
+ return {key,width,height,size:body.length,mime:'image/webp',createdAt:new Date().toISOString()}
+}
+export async function uploadFile(bytes:Buffer,type:string){
+ if(!['video/mp4','application/pdf'].includes(type))return upload(bytes)
+ requireOK(bytes.length>16&&bytes.length<=8000000,413)
+ const pdf=type==='application/pdf'
+ requireOK(pdf?bytes.subarray(0,5).toString()==='%PDF-'&&bytes.subarray(-1024).includes('%%EOF'):
+ bytes.subarray(4,8).toString()==='ftyp'&&/^(isom|iso[2-9]|mp4[12]|avc1|M4V )$/.test(bytes.subarray(8,12).toString())&&bytes.includes('moov')&&bytes.includes('mdat'))
+ const key=randomUUID()+(pdf?'.pdf':'.mp4')
+ await persist(bytes,key,type,db)
+ return {key,width:1,height:1,size:bytes.length,mime:type,createdAt:new Date().toISOString()}
+}
+async function persist(body:Buffer,key:string,mime:string,tx:Tx){
+ if(s3)await s3.send(new PutObjectCommand({Bucket,Key:key,Body:body,ContentType:mime}))
  else if(process.env.DATABASE_URL||process.env.MEDIA_STORE==='database'){
   await tx.execute(isMySQL()?sql`insert into studio_files(file_key,body) values(${key},${body})`:sql`insert into studio_files(key,body) values(${key},decode(${body.toString('base64')},'base64'))`)
  }else{await mkdir('storage',{recursive:true});await writeFile('storage/'+key,body)}
- return {key,width,height,size:body.length,mime:'image/webp',createdAt:new Date().toISOString()}
+
 }
 export async function readAsset(key:string){
  if(s3)return (await s3.send(new GetObjectCommand({Bucket,Key:key}))).Body!.transformToByteArray()

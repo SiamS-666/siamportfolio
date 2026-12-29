@@ -165,7 +165,15 @@ function article($: CheerioAPI, p: any, others: any[], base: string) {
   $('.front>div>p').text(p.excerpt || p.seo.description)
   $('.visual img').attr('src', image(p.heroImage || p.cover))
   $('.by b,.author h3').text(author)
-  if (author !== 'Siam Samin') {
+  if(p.authorProfile){
+    const a=p.authorProfile
+    $('.author').empty()
+    if(a.photo) $('.by img').attr({src:image(a.photo),alt:a.name})
+    else $('.by img').remove()
+    if(a.url) $('.by a').attr('href',a.url)
+    else $('.by a').removeAttr('href')
+    $('.author').append('<div><h3>'+esc(a.name)+'</h3><strong>'+esc(a.role)+'</strong><p>'+esc(a.bio)+'</p></div>')
+  }else if (author !== 'Siam Samin') {
     $('.author,.by img').remove()
     $('.by a').removeAttr('href')
   }
