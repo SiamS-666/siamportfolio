@@ -10,6 +10,7 @@
   const $ = selector => root.querySelector(selector)
   const icons = {
     sparkle:'M11 4C10 10 9 11 3 12c6 1 7 2 8 8 1-6 2-7 8-8-6-1-7-2-8-8ZM19 2v6m-3-3h6',
+    lock:'M6 10h12v11H6zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
     reset:'M3 11a9 9 0 1 1 3 8M3 4v7h7',
     close:'M6 6l12 12M6 18 18 6',
     send:'M12 20V4m-7 7 7-7 7 7',
@@ -33,7 +34,23 @@
   @media(prefers-reduced-motion:no-preference){#launcher:hover .orb svg{animation:sia-spin .6s ease-out}@keyframes sia-spin{to{transform:rotate(360deg)}}}
   @media(max-width:600px){:host{right:14px;bottom:calc(14px + env(safe-area-inset-bottom))}#launcher{font-size:13px;padding:6px 14px 6px 6px;gap:7px}}
   @media print{:host{display:none!important}}
+  #peek{position:absolute;bottom:calc(100% + 14px);right:0;width:min(265px,85vw);border-radius:20px 20px 5px;background:white;box-shadow:0 10px 38px #102f3e26;border:1px solid #daeae6}
+  #peek button{cursor:pointer;border:0;background:none;color:var(--navy);font:inherit;text-align:left;padding:17px 38px 17px 18px}
+  #peek strong{display:block;font-size:16px;line-height:1.35;margin-bottom:5px}
+  #peek #dismiss{position:absolute;top:0;right:0;padding:10px}
+  #log .reply{margin-left:32px;max-width:calc(100% - 32px);position:relative}
+  #log .reply .orb{position:absolute;left:-32px;top:6px;width:24px;height:24px}
+  #notice{font:12px/1.4 system-ui;color:#46615e;text-align:center;margin-top:7px}
+  #notice svg{width:14px;height:14px;vertical-align:-2px}
+  @media(prefers-reduced-motion:no-preference){
+    #peek,.arrive{animation:rise .32s ease-out both}
+    #status.typing:after{content:'•••';letter-spacing:3px;margin-left:6px;display:inline-block;animation:breathe .65s ease-in-out infinite alternate}
+    @keyframes rise{from{opacity:0;transform:translateY(7px)}}
+    @keyframes breathe{to{opacity:.35;transform:translateY(-3px)}}
+  }
+  @media(max-height:480px){#peek{display:none}}
   </style>
+  <div id="peek" hidden><button id="hello"><strong></strong>How can I help you?</button><button id="dismiss" aria-label="Dismiss greeting">${icon('close')}</button></div>
   <button id="launcher" type="button" aria-expanded="false" aria-controls="panel">${orb}<span></span></button>`
   if (/^#[\da-f]{6}$/i.test(config.accent))host.style.setProperty('--sia',config.accent)
   const launch=$('#launcher')
@@ -51,6 +68,18 @@
   const persist=()=>{
     try{sessionStorage.setItem(key,JSON.stringify(session))}catch{}
   }
+  const dismiss=()=>{
+    $('#peek').hidden=true
+    try{sessionStorage.setItem('sia-intro','seen')}catch{}
+  }
+  $('#dismiss').onclick=dismiss
+  $('#hello').onclick=()=>launch.click()
+  if(ai)setTimeout(()=>{
+    try{if(dialog||document.hidden||sessionStorage.getItem(key)||sessionStorage.getItem('sia-intro'))return}catch{return}
+    $('#hello strong').textContent='Hi, I’m '+name+', Siam’s AI assistant.'
+    $('#peek').hidden=false
+    setTimeout(dismiss,12000)
+  },3000)
   function create(){
     const css=document.createElement('link')
     css.rel='stylesheet'
@@ -84,8 +113,8 @@
       </div>
       <div id="actions"><button id="handover">Request a follow-up ${icon('arrow')}</button></div>
       <form id="compose">
-        <label class="permission" id="notice"><input type="checkbox" id="consent" required/>I agree to Cloudflare or Groq processing my messages and Siam saving this chat. Avoid sharing sensitive details.</label>
         <div id="bar"><textarea aria-label="Message" placeholder="Ask about your business…" id="question" maxlength="1000" rows="1" required></textarea><button type="submit" id="send" aria-label="Send message">${icon('send')}</button></div>
+        <div id="notice">${icon('lock')} ${location.protocol==='https:'?'Encrypted in transit. ':''}By sending, you agree to Cloudflare or Groq processing messages and Siam saving the chat.</div>
       </form>
       <nav aria-label="Contact Siam"><a id="book" target="_blank" rel="noopener noreferrer">${icon('calendar')}Book a meeting</a><a id="whatsapp" target="_blank" rel="noopener noreferrer">${icon('wa')}WhatsApp</a><a id="contact" href="/contact">${icon('mail')}Contact</a></nav>`
     root.append(dialog)
@@ -100,6 +129,7 @@
       article.setAttribute('aria-label',m.sent?'You':name)
       article.dir='auto'
       article.textContent=m.text
+      if(!m.sent)article.insertAdjacentHTML('afterbegin',orb)
       if(!m.sent&&Array.isArray(m.links))for(const item of m.links.slice(0,3)){
         const a=document.createElement('a')
         a.href=safeLink(item.url,[])
@@ -110,18 +140,22 @@
     }
     function add(m){
       display(m)
+      $('#log').lastElementChild.classList.add('arrive')
       session.history.push(m)
       session.history=session.history.slice(-50)
       persist()
     }
+    const askingName=()=>!session.introduced&&!session.token
     function controls(){
       $('#title').textContent=fallback?'Talk to Siam':name
       $('header small').textContent=fallback?'Choose a direct contact option':"Siam’s AI growth assistant"
       $('#reset').hidden=!ai
       $('#reset').disabled=busy
-      $('#notice').hidden=!!session.consented
-      $('#consent').checked=!!session.consented
-      $('#prompts').hidden=fallback||!!session.history.length||!lead.hidden
+      const choices=!askingName()&&!session.started&&!session.token
+      $('#prompts').hidden=fallback||busy||!choices||!lead.hidden||session.submitted
+      question.placeholder=askingName()?'Type your name...':choices?'Or type your own reply...':'Type a message...'
+      question.setAttribute('aria-label',askingName()?'Your name':'Message')
+      $('#status').classList.toggle('typing',busy)
       $('#actions').hidden=fallback||session.submitted||!lead.hidden
       compose.hidden=fallback||!lead.hidden||session.submitted
       for(const b of root.querySelectorAll('form button,#handover'))b.disabled=busy
@@ -133,7 +167,8 @@
       if(!Array.isArray(session.history))session={history:[]}
       $('#log').replaceChildren()
       fallback=!ai
-      display({text:ai?(config.greeting||'How can I help you grow your business?'):'Book a meeting, chat on WhatsApp or send a message through the contact form below.'})
+      const intro=(config.greeting||'').replace(/What would you like to improve for your business\?$/i,'').trim()||'Hi, I’m '+name+', Siam’s AI assistant.'
+      display({text:ai?(/your name/i.test(intro)?intro:intro+' What’s your name?'):'Book a meeting, chat on WhatsApp or send a message through the contact form below.'})
       if(ai)session.history.forEach(display)
       status('')
       controls()
@@ -141,7 +176,7 @@
     async function send(payload){
       if(busy||fallback||session.submitted)return
       busy=true
-      session.consented=true
+      session.started=true
       if(payload.message)add({sent:true,text:payload.message})
       controls()
       status(payload.lead?'Sending your request…':name+' is thinking…')
@@ -169,10 +204,14 @@
         bottom()
       }
     }
-    for(const label of ['Improve my SEO','Show up in AI search','Get more leads','Discuss pricing']){
+    for(const label of ['Improve my SEO','AI search (AEO / GEO)','Local SEO','Technical SEO','Get more leads','Discuss pricing','Something else']){
       const b=document.createElement('button')
       b.textContent=label
-      b.onclick=()=>{question.value=label;question.focus();resize()}
+      b.onclick=()=>{
+        if(label==='Something else'||question.value.trim()){question.focus();return}
+        question.value=label
+        compose.requestSubmit()
+      }
       $('#prompts').append(b)
     }
     function resize(){
@@ -189,9 +228,36 @@
       if(!message||busy)return
       question.value=''
       resize()
+      if(askingName()){
+        const candidate=message.replace(/^(?:(?:hi|hello|hey)[, ]+)?(?:my name is|i am|i['’]m|this is|আমার নাম)\s+/i,'').trim()
+        const greeting=/^(hi|hello|hey|yo|hiya|hello there|hey there|good (morning|evening|afternoon)|হাই|হ্যালো)[.! ]*$/i.test(message)
+        const skip=/^(skip|anonymous|prefer not to say|no thanks)$/i.test(message)
+        const isName=/^[\p{L}][\p{L}\p{M}.'’ -]{0,49}$/u.test(candidate)&&candidate.split(/\s+/).length<=5&&!/\b(seo|ads|marketing|help|need|want|can|what|how|website|pricing|traffic|leads|business|audit|improve|search|hello|hey|hi|i|my|services|sales|price|cost)\b/i.test(candidate)
+        if(greeting||skip||isName){
+          if(!greeting){
+            session.introduced=true
+            session.visitor=skip?'':candidate
+          }
+          add({sent:true,text:message})
+          busy=true
+          status(name+' is typing')
+          controls()
+          bottom()
+          setTimeout(()=>{
+            busy=false
+            status('')
+            add({text:greeting?'Hi there! What should I call you? You can also type “skip”.':(skip?'No problem!':'Nice to meet you, '+candidate+'!')+' What would you like to improve? Pick a topic or tell me what’s getting in the way.'})
+            controls()
+            bottom()
+          },450)
+          return
+        }
+        session.introduced=true
+      }
       send({message})
     }
     $('#handover').onclick=()=>{
+      if(session.visitor&&!lead.elements.namedItem('name').value)lead.elements.namedItem('name').value=session.visitor
       lead.hidden=false
       controls()
       lead.elements.namedItem('name').focus()
@@ -235,6 +301,7 @@
     dialog.style.setProperty('--offset',(vv?.offsetTop||0)+'px')
   }
   launch.onclick=async()=>{
+    dismiss()
     if(!dialog)create()
     await ready
     if(dialog.open)return
