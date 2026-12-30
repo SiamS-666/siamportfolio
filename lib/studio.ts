@@ -156,6 +156,7 @@ export async function manage(user: Actor, b: any) {
       await t.execute(sql`delete from users where id=${target} and role='EDITOR'`)
     } else if (action === 'revoke') {
       target = z.uuid().parse(b.id)
+      requireOK(await one(sql`select id from users where id=${target} and role='EDITOR' for update`,t),403)
       await t.execute(sql`delete from sessions where uid=${target}`)
     } else {
       const slug = z

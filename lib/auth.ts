@@ -1,20 +1,24 @@
 import {previewKey} from './runtime-key'
 import {randomUUID,randomBytes,scrypt,timingSafeEqual,createHash,createHmac} from 'node:crypto'
-import {TOTP,Secret} from 'otpauth'
+import {audit,checkFactor,factorKey,alertOwner} from './protection'
+import {read} from './sia-state'
 import {sql,db,one,isMySQL} from './db'
 import {requireOK} from './store'
 import {z} from 'zod'
 import type {NextRequest} from 'next/server'
 const sha=(s:string)=>createHash('sha256').update(s).digest('hex')
 export const token=()=>randomBytes(32).toString('hex')
+let running=0
 const digest=(p:string,salt:string,parallel:number)=>new Promise<Buffer>((resolve,reject)=>{
- scrypt(p,salt,64,{N:32768,r:8,p:parallel,maxmem:67108864},(error,key)=>error?reject(error):resolve(key))
+ requireOK(running<3,429)
+ running++
+ scrypt(p,salt,64,{N:32768,r:8,p:parallel,maxmem:67108864},(error,key)=>{running--;error?reject(error):resolve(key)})
 })
 export async function password(p:string){
  const salt=token()
  return 'scrypt-v2:'+salt+':'+(await digest(p,salt,3)).toString('hex')
 }
-async function verifyPassword(p:string,stored?:string){
+export async function verifyPassword(p:string,stored?:string){
  const fields=stored?.split(':')||[]
  const legacy=fields.length===2
  const salt=fields.at(-2)||token(), hash=fields.at(-1)||'00'.repeat(64)
@@ -73,22 +77,32 @@ export async function limit(key:string,max:number){
  requireOK(row.n<=max,429)
 }
 export async function login(r:NextRequest){
- await limit('login:'+ip(r),12)
- const b=z.strictObject({email,password:z.string().min(1).max(200),code:z.string().max(6).optional()}).parse(await r.json())
+ await limit('login:'+ip(r),ip(r)==='local'?45:12)
+ const b=z.strictObject({email,password:z.string().min(1).max(200),code:z.string().max(20).optional()}).parse(await r.json())
+ await limit('account:'+b.email,10)
  const u=await one(sql`select * from users where email=${b.email.toLowerCase()}`)
  const valid=await verifyPassword(b.password,u?.password)
+ try{
  requireOK(valid&&u,401)
- const secret=process.env[u.role+'_TOTP']
- if(secret)requireOK(new TOTP({secret:Secret.fromBase32(secret)}).validate({token:b.code||'',window:1})!==null,401)
  const updated=u.password.startsWith('scrypt-v2:')?u.password:await password(b.password)
  const sid=token()
  await db.transaction(async tx=>{
  requireOK(await one(sql`select id from users where id=${u.id} and password=${u.password} for update`,tx),401)
+ await checkFactor(tx,u,b.code,401)
+ await audit(tx,u.email,'Signed in',u.id,ip(r))
  await tx.execute(sql`update users set password=${updated},last_login_at=now() where id=${u.id}`)
  const expiry=isMySQL()?sql`now()+interval 8 hour`:sql`now()+interval '8 hours'`
  await tx.execute(sql`insert into sessions values(${sha(sid)},${u.id},${expiry})`)
  })
+ await alertOwner('Signed in',u.email).catch(()=>{})
  return sid
+ }catch(e:any){
+ if(e.status===401&&u){
+ await audit(db,u.email,'Failed login',u.id,ip(r))
+ try{await limit('alert:'+u.id,1);await alertOwner('Failed login',u.email)}catch{}
+ }
+ throw e
+ }
 }
 export async function actor(r:NextRequest){
  const u=await one(sql`select email,role from sessions join users on users.id=uid where token=${sha(r.cookies.get('session')?.value||'')} and expires>now()`)
@@ -103,7 +117,7 @@ export function sign(slug:string,exp:string){
 // Resolve identity from the current session. No profile endpoint accepts a target account.
 export async function account(sid?:string){
  if(!sid)return null
- const row=await one(sql`select email,role,display_name,created_at,last_login_at,password_changed_at,
+ const row=await one(sql`select users.id,email,role,display_name,created_at,last_login_at,password_changed_at,
  (select count(*) from sessions s where s.uid=users.id and s.expires>now()) active_sessions
  from users join sessions on uid=users.id where token=${sha(sid)} and expires>now()`)
  if(!row)return null
@@ -111,7 +125,7 @@ export async function account(sid?:string){
   created:row.created_at?new Date(row.created_at).toISOString():null,
   lastLogin:row.last_login_at?new Date(row.last_login_at).toISOString():null,
   changed:row.password_changed_at?new Date(row.password_changed_at).toISOString():null,
-  sessions:Number(row.active_sessions),mfa:!!process.env[row.role+'_TOTP']}
+  sessions:Number(row.active_sessions),mfa:!!process.env[row.role+'_TOTP']||!!(await read(factorKey(row.id)))?.secret}
 }
 export type Account=NonNullable<Awaited<ReturnType<typeof account>>>
 export async function editAccount(r:NextRequest){
@@ -121,7 +135,7 @@ export async function editAccount(r:NextRequest){
  const body=z.discriminatedUnion('action',[
   z.strictObject({action:z.literal('name'),name:z.string().trim().min(1).max(80).regex(/^[^\x00-\x1f\x7f]+$/)}),
   z.strictObject({action:z.literal('revoke')}),
-  z.strictObject({action:z.literal('password'),current:z.string().min(1).max(200),next:z.string().min(15).max(200).refine(x=>x.trim().length>=15),code:z.string().max(6).optional()})
+  z.strictObject({action:z.literal('password'),current:z.string().min(1).max(200),next:z.string().min(15).max(200).refine(x=>x.trim().length>=15),code:z.string().max(20).optional()})
  ]).parse(await r.json())
  if(body.action==='name'){
   await db.execute(sql`update users set display_name=${body.name} where id=${u.id}`)
@@ -130,8 +144,6 @@ export async function editAccount(r:NextRequest){
  }else{
   await limit('change-password:'+u.id,6)
   requireOK(await verifyPassword(body.current,u.password),403)
-  const secret=process.env[u.role+'_TOTP']
-  if(secret)requireOK(new TOTP({secret:Secret.fromBase32(secret)}).validate({token:body.code||'',window:1})!==null,403)
   requireOK(body.next!==body.current,422)
   const hash=await password(body.next)
   await db.transaction(async tx=>{
@@ -139,9 +151,12 @@ export async function editAccount(r:NextRequest){
     where id=${u.id} and password=${u.password}
     and exists(select 1 from sessions where uid=${u.id} and token=${sid} and expires>now()) for update`,tx)
    requireOK(changed,401)
+   await checkFactor(tx,u,body.code)
+   await audit(tx,'self','Password changed',u.id,ip(r))
    await tx.execute(sql`update users set password=${hash},password_changed_at=now() where id=${u.id}`)
    await tx.execute(sql`delete from sessions where uid=${u.id}`)
   })
+  await alertOwner('Password changed',u.id).catch(()=>{})
   return {signedOut:true}
  }
  return {profile:await account(r.cookies.get('session')?.value)}

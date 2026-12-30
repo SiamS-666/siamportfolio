@@ -1,4 +1,5 @@
 'use client'
+import Security from './Security'
 import { useState, useEffect, useRef } from 'react'
 import {
   LayoutDashboard,
@@ -94,7 +95,8 @@ const nav: any[] = [
   ['AI assistant','Conversations',MessagesSquare,true],
   ['','Knowledge & training',BookOpenText,true],
   ['','AI settings',Bot,true],
-  ['Administration', 'Users', Users, true],
+  ['Administration', 'Security', ShieldCheck, false],
+  ['', 'Users', Users, true],
   ['', 'Activity & revisions', History, true],
   ['', 'Maintenance mode', Wrench, true],
   ['', 'Site settings', Settings2, true],
@@ -1236,7 +1238,7 @@ function Tools({ view }: any) {
       {view === 'Users' ? (
         <div className="columns">
           <section className="pad">
-            <h2>Studio access</h2>
+            <h2>Studio access</h2><button onClick={()=>go('Security')}>Manage administrators &amp; security</button>
             {ws.users.map((u: any) => (
               <div className="pair" key={u.id}>
                 <div>
@@ -1245,7 +1247,7 @@ function Tools({ view }: any) {
                     {u.role} · {u.active} sessions · Last login {fmt(u.last_login_at)}
                   </small>
                 </div>
-                {u.email === ws.user.email ? (
+                {u.email !== ws.user.email && u.role==='ADMIN' ? <button onClick={()=>go('Security')}>Security</button> : u.email === ws.user.email ? (
                   <a href="/admin/profile">Profile</a>
                 ) : (
                   <>
@@ -1611,7 +1613,7 @@ export default function Studio() {
       <Dashboard />
     ) : admin&&['Conversations','Knowledge & training','AI settings'].includes(view) ? (
       <Sia view={view}/>
-    ) : view === 'System & backups' ? (
+    ) : view === 'Security' ? <Security /> : view === 'System & backups' ? (
       <Backups />
     ) : view === 'Code snippets' ? (
       <Snippets />

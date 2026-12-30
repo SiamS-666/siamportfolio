@@ -23,6 +23,30 @@ async function preview(slug:string){
   return new Response(new Uint8Array(bytes),{headers})
  }catch{return missingPage()}
 }
+// Only anonymous portfolio pages share work. Never store cookies, previews or file ranges.
+type Page={body:string,headers:Headers,status:number}
+const pages=new Map<string,{until:number,result:Promise<Page>}>()
+let rendering=0
+async function publicPage(r:Request,slug:string){
+ const tag=new URL(r.url).searchParams.get('tag')||''
+ if(slug.length>256||tag.length>256)return missingPage()
+ const key=JSON.stringify([slug,tag])
+ let entry=pages.get(key)
+ if(!entry||entry.until<Date.now()){
+  if(rendering>=12)return new Response('Please retry shortly',{status:503,headers:{'Retry-After':'3','Cache-Control':'no-store'}})
+  rendering++
+  const result=serve(r,slug).then(async res=>({status:res.status,headers:res.headers,body:await res.text()})).finally(()=>{rendering--})
+  entry={until:Infinity,result}
+  if(pages.size>=32)pages.delete(pages.keys().next().value!)
+  pages.set(key,entry)
+  result.then(page=>{
+    if(page.status===200&&page.body.length<600000&&!page.headers.has('set-cookie'))entry!.until=Date.now()+2000
+    else pages.delete(key)
+  },()=>pages.delete(key))
+ }
+ const page=await entry.result
+ return new Response(page.body,{status:page.status,headers:page.headers})
+}
 export async function GET(r:Request,c:{params:Promise<{path?:string[]}>}){
  const slug=(await c.params).path?.join('/')||''
  if(slug.startsWith('static/'))return serve(r,slug)
@@ -30,5 +54,6 @@ export async function GET(r:Request,c:{params:Promise<{path?:string[]}>}){
  try{await initialize()}catch{
   return new Response('Temporarily unavailable. Please try again shortly.',{status:503,headers:{'Retry-After':'15','Cache-Control':'no-store'}})
  }
- return serve(r,slug)
+ if(slug==='preview'||slug.startsWith('media/'))return serve(r,slug)
+ return publicPage(r,slug)
 }

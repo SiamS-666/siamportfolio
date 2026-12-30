@@ -108,7 +108,7 @@ export function seal(name: string, value: string) {
   const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()])
   return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64')
 }
-function open(name: string, value: string) {
+export function open(name: string, value: string) {
   try {
     const raw = Buffer.from(value, 'base64'),
       cipher = createDecipheriv('aes-256-gcm', master(), raw.subarray(0, 12))

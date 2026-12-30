@@ -1,3 +1,5 @@
+import {security,dailyBackup} from '../../../../lib/security'
+import {owner} from '../../../../lib/protection'
 import {restoreChats} from '../../../../lib/sia-state'
 import {chatRequest,siaAdmin,maintainSia} from '../../../../lib/sia'
 import {after} from 'next/server'
@@ -13,12 +15,35 @@ import {actor,csrf,login,logout,ip,sign,limit,secure,setupStatus,initialAdmin,ed
 import {kind,schemas} from '../../../../lib/model'
 import {uploadFile,discard} from '../../../../lib/media'
 const ok=(v:any)=>NextResponse.json(v,{headers:{'Cache-Control':'no-store'}})
+// Enforce the byte ceiling even on streamed requests without Content-Length.
+async function bounded(r:NextRequest,max:number){
+ requireOK(Number(r.headers.get('content-length')||0)<=max,413)
+ const reader=r.body?.getReader()
+ requireOK(reader)
+ const chunks:Uint8Array[]=[]
+ let n=0
+ while(true){
+  const {done,value}=await reader.read()
+  if(done)break
+  n+=value.length
+  if(n>max){void reader.cancel();requireOK(false,413)}
+  chunks.push(value)
+ }
+ return new NextRequest(r.url,{method:'POST',headers:r.headers,body:new Uint8Array(Buffer.concat(chunks))})
+}
 async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
  const {action}=await ctx.params,q=r.nextUrl.searchParams,post=r.method==='POST'
  if(!process.env.DATABASE_URL&&!process.env.LOCAL_DB){
   if(!post&&action==='access')return ok({mode:'offline',mfa:false})
   if(!post&&action==='overview')return NextResponse.json({error:'Studio unavailable'},{status:401,headers:{'Cache-Control':'no-store'}})
   return NextResponse.json({error:'Studio is not configured'},{status:503})
+ }
+ if(post){
+  csrf(r)
+  if(['login','setup','profile','inquiry','security','sia-chat'].includes(action)){
+   requireOK(r.headers.get('content-type')?.split(';')[0]==='application/json',400)
+   r=await bounded(r,action==='sia-chat'?10000:action==='inquiry'?32000:8192)
+  }
  }
  try{await initialize()}catch{
   if(!post&&action==='access')return ok({mode:'offline',mfa:false})
@@ -27,11 +52,7 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
  }
  if(!post&&action==='access')return ok(await setupStatus())
  if(post){
-  csrf(r);requireOK(Number(r.headers.get('content-length')||0)<12000000,413)
-  if(['setup','login','profile'].includes(action)){
-   requireOK(r.headers.get('content-type')?.split(';')[0]==='application/json',400)
-   requireOK(Number(r.headers.get('content-length')||0)<=8192,413)
-  }
+  requireOK(Number(r.headers.get('content-length')||0)<12000000,413)
   if(action==='profile'){
    const result=await editAccount(r)
    const res=ok(result)
@@ -58,6 +79,17 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
   }
  }
  const user=await actor(r),admin=user.role==='ADMIN'
+ if(post)r=await bounded(r,12000000)
+ if(action==='security')return ok(await security(r,user))
+ if(admin&&['import','restore-backup','remove-backup','save','sia'].includes(action)&&post){
+   const main=await owner()
+   const isOwner=main&&(await one(sql`select email from users where id=${main}`))?.email===user.email
+   if(action==='save'){
+     if(!isOwner)requireOK(!(await r.clone().json()).some((m:any)=>m.kind==='site_settings'||m.restore),403)
+   }else if(action==='sia'){
+     if(!isOwner)requireOK((await r.clone().json()).action!=='settings',403)
+   }else requireOK(isOwner,403)
+ }
  if(action==='sia'){
   requireOK(admin,403)
   const result=await siaAdmin(user,post?await r.json():undefined)
@@ -65,7 +97,7 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
   return ok(result)
  }
  if(!post){
-  if(action==='workspace')return ok(await workspace(user))
+  if(action==='workspace'){if(admin)try{after(()=>dailyBackup().catch(()=>{}))}catch{};return ok(await workspace(user))}
   if(action==='document')return ok(await documentFor(q.get('id')||''))
   if(action==='overview'&&isMySQL())return ok({user,counts:await rows(sql`
    select kind,count(*) as total,
@@ -79,7 +111,7 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
    return ok({url:'/preview?'+new URLSearchParams({slug,exp,token:sign(slug,exp)})})
   }
   if(action==='list'){
-   const k=kind.parse(q.get('kind'));requireOK(admin||k!=='inquiries',403)
+   const k=kind.parse(q.get('kind'));requireOK(admin||!['inquiries','site_settings'].includes(k),403)
    const page=z.coerce.number().int().min(1).max(100000).parse(q.get('page')||1),filter=q.get('filter')||'',parent=q.get('parent')||''
    if(isMySQL())return ok(await rows(sql`select r.*,count(*) over() as total,
     (select count(*) from media_usage where asset_id=r.id) as uses from records r

@@ -69,7 +69,7 @@ export default function Access({onLogin}:{onLogin:()=>void}){
  {create&&<Secret name="key" title="Setup key" tip="Use the one-time key from the server setup."/>}
  <div className="field"><label htmlFor="email">Email address</label><input type="email" name="email" id="email" defaultValue={email} placeholder="you@example.com" autoComplete="username" autoCapitalize="none" maxLength={254} required/></div>
  <Secret name="password" title="Password" create={create} tip={create?'Use 15–200 characters. A long passphrase works well.':undefined}/>
- {!create&&status.mfa&&<div className="field"><label htmlFor="code">Authenticator code, if enabled</label><input id="code" name="code" placeholder="6-digit code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code"/></div>}
+ {!create&&<div className="field"><label htmlFor="code">Authenticator or recovery code, if enabled</label><input id="code" name="code" placeholder="6-digit code" pattern="[0-9]{6}|[a-f0-9]{20}" maxLength={20} autoComplete="one-time-code"/></div>}
  <button type="submit" className="advance" disabled={busy}>{busy?'Please wait…':create?'Create admin account':'Sign in'}<span>{arrow}</span></button>
  </form></>}
  {error&&<p className="entryError" ref={alert} tabIndex={-1} role="alert">{error}</p>}
