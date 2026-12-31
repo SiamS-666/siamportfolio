@@ -57,9 +57,17 @@ function updateProgress(){
 `
 
 export function optimizePublicPage($:CheerioAPI){
+ $('main img').each((i,n)=>{
+  const img=$(n)
+  if(!img.attr('decoding'))img.attr('decoding','async')
+  if(i>0&&!img.attr('loading')&&!img.attr('fetchpriority'))img.attr('loading','lazy')
+ })
  // Only pause decorative loops. Reveal animations and interactive transitions
  // must finish normally, even when users scroll past them quickly.
  $('head').append(`<style>
+ #intro .intro-track i{width:100%;transform-origin:left;transform:scaleX(0)}
+ #intro .curtain{transition-duration:.42s}
+ #intro.done{transition-delay:.44s}
  .loop-away.traced::before,.loop-away.waves,.loop-away.reel,
  .loop-away.radar i,.loop-away.radar s,.loop-away.orbit i,.loop-away.orbit i::after,
  .loop-away.gauge path,.loop-away.map i,.loop-away.doc i,.loop-away.doc b,

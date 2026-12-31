@@ -155,7 +155,7 @@ export async function conversations(t: Tx = db) {
 const savedChat=z.object({
  id:z.uuid(),created:z.iso.datetime(),updated:z.iso.datetime(),path:z.string().max(210),
  messages:z.array(z.object({role:z.enum(['user','assistant']),content:z.string().max(1800),at:z.iso.datetime()})).max(60),
- lead:z.object({name:z.string().max(80),email:z.email(),website:z.string().max(200),consent:z.literal(true)}).optional(),
+ lead:z.object({name:z.string().max(80),email:z.union([z.email(),z.literal('')]),whatsapp:z.string().regex(/^\+[1-9]\d{7,14}$/).optional(),website:z.string().max(200),consent:z.literal(true)}).optional(),
  summary:z.string().max(800),service:z.string().max(90),priority:z.enum(['High','Medium','Low']),
  read:z.boolean(),archived:z.boolean(),notes:z.string().max(4000),stage:z.enum(['New','Contacted','Qualified','Won','Closed']),
  followUp:z.string().max(10),provider:z.string().max(24),consentAt:z.iso.datetime(),sharedAt:z.iso.datetime().optional(),

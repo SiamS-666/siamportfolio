@@ -1,3 +1,4 @@
+import {campaignCopy} from './campaign'
 import {conversion} from './conversion'
 import {read as readSia} from './sia-state'
 import {createHash} from 'node:crypto'
@@ -39,7 +40,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   try{
    const bytes=await readFile('templates/'+n)
    const tag='"'+createHash('sha256').update(bytes).digest('base64url')+'"'
-   const headers={'Content-Type':mime[extname(n)],'Cache-Control':n.endsWith('.woff2')?'public,max-age=604800':'public,no-cache',ETag:tag}
+   const headers={'Content-Type':mime[extname(n)],'Cache-Control':n.endsWith('.woff2')?'public,max-age=2592000':/\.(webp|png)$/.test(n)?'public,max-age=86400':'public,max-age=300',ETag:tag}
    if(req.headers.get('if-none-match')===tag)return new Response(null,{status:304,headers})
    return new Response(new Uint8Array(bytes),{headers})
   }catch{return missing()}
@@ -49,7 +50,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   if(!uid.test(id))return missing()
   const m=await one(sql`select data from records where kind='media' and id=${id}`)
   if(!m||m.data.archived)return missing()
-  const headers={'Content-Type':m.data.mime,'X-Content-Type-Options':'nosniff',...(m.data.mime==='application/pdf'?{'Content-Disposition':'attachment; filename="document.pdf"','Content-Security-Policy':"sandbox; default-src 'none'"}:{}),'Cache-Control':'private,no-cache',ETag:'"'+m.data.key+'"'}
+  const headers={'Content-Type':m.data.mime,'X-Content-Type-Options':'nosniff',...(m.data.mime==='application/pdf'?{'Content-Disposition':'attachment; filename="document.pdf"','Content-Security-Policy':"sandbox; default-src 'none'"}:{}),'Cache-Control':m.data.mime.startsWith('image/')?'private,max-age=300':'private,no-cache',ETag:'"'+m.data.key+'"'}
   if(req.headers.get('if-none-match')===headers.ETag)return new Response(null,{status:304,headers})
   const body=new Uint8Array(await readAsset(m.data.key))
   if(m.data.mime==='video/mp4'){
@@ -117,6 +118,12 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  $('#cms-slot').remove()
  if(d.template==='index.html'){
   // Bind saved fields before altering the layout. The CMS identifies them by position.
+  $('#brandInput').removeAttr('value').attr('placeholder','Your business name')
+  const targets=['/services#geo','/answer-engine-optimization-aeo','/services#technical','/services#local','/services#content','/services#strategy']
+  $('#services a.service').each((i,n)=>{
+   const a=$(n),target=targets[Number(a.attr('id')?.match(/^system(\d+)$/)?.[1]??i)]
+   if(target&&a.attr('href')==='#inquiry')a.removeAttr('data-project').attr('href',target)
+  })
   const strips=$('main > .ticker, main > .metrics')
   if($('#home').length)$('#home').after(strips)
   else strips.remove()
@@ -232,6 +239,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  #insights .head > .btn.hero-hover{justify-self:end;align-self:end;width:max-content;max-width:100%}
  @media(prefers-reduced-motion:reduce){.btn.hero-hover,.btn.hero-hover:before,.btn.hero-hover .arrow{transition:none!important}}
  </style>`)
+ $('#brief #focus').append('<option>Help me decide</option>')
  conversion($)
  if(!canvas)optimizePublicPage($)
  if(canvas){
@@ -254,7 +262,8 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   if(parts.Head)$('head').append(parts.Head)
   if(parts.Body)$('body').prepend(parts.Body)
   if(parts.Footer)$('body').append(parts.Footer)
-  if(sia&&sia.mode!=="off")$("body").append($("<script></script>").attr({src:"/static/sia.js",defer:"","data-sia":JSON.stringify(sia)}))
+  if(sia&&sia.mode!=="off")$("body").append($("<script></script>").attr({src:"/static/sia.js?v=2",defer:"","data-sia":JSON.stringify(sia)}))
  }
- return send($.html(),undefined,preview)
+ const html=$.html()
+ return send(['','about','case-study','case-study/meta-ads-roi'].includes(slug)?campaignCopy(html):html,undefined,preview)
 }

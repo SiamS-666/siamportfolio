@@ -209,7 +209,7 @@ export function Inbox({ initialId = '' }: any) {
                   </small>
                 </span>
                 <small>
-                  {r.data.email} · {r.data.details.sourcePage || 'Source not recorded'}
+                  {r.data.email || r.data.details.whatsapp} · {r.data.details.sourcePage || 'Source not recorded'}
                 </small>
                 <span>{r.data.message}</span>
                 <small>
@@ -245,9 +245,9 @@ export function Inbox({ initialId = '' }: any) {
                     ) : (
                       <span>{website}</span>
                     ))}
-                  <a href={'mailto:' + d.email}>
+                  {d.email ? <a href={'mailto:' + d.email}>
                     <Mail /> {d.email}
-                  </a>
+                  </a> : <span>{d.details.whatsapp}</span>}
                   <small>
                     Submitted from{' '}
                     {/^\/[a-z0-9/-]*$/i.test(source) && !source.startsWith('//') ? (
@@ -261,7 +261,7 @@ export function Inbox({ initialId = '' }: any) {
                 </div>
                 <p className="letter">{d.message}</p>
                 <div className="line">
-                  <a className="btn" href={'mailto:' + d.email}>
+                  {d.email ? <><a className="btn" href={'mailto:' + d.email}>
                     <Mail /> Reply by email
                   </a>
                   <a
@@ -271,7 +271,7 @@ export function Inbox({ initialId = '' }: any) {
                     rel="noopener noreferrer"
                   >
                     Gmail ↗
-                  </a>
+                  </a></> : <a className="btn" target="_blank" rel="noopener noreferrer" href={'https://wa.me/'+d.details.whatsapp.slice(1)}>Reply on WhatsApp ↗</a>}
                   <button disabled={busy || !!draft} onClick={() => mark(row, !d.read)}>
                     Mark as {d.read ? 'unread' : 'read'}
                   </button>

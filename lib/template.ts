@@ -13,9 +13,12 @@ export function template(name:string,page?:any){
  // Match the supplied homepage Strategist portrait dimensions, without touching the hero.
  if(name==='index.html')$('head').append(`<style id="strategist-portrait-size">
  #profile .portrait-group{max-width:425px}
- #profile .portrait-group .portrait{width:100%;max-width:425px;padding:15px}
- #profile .portrait-group .portrait-pic{aspect-ratio:393/452}
+ #profile .portrait-group .portrait{width:100%;max-width:425px;padding:10px}
+ #profile .portrait-group .portrait-pic{aspect-ratio:405/470}
  #profile .portrait-group .portrait-pic img{display:block;width:100%;height:100%;object-fit:cover;object-position:center top}
+ #profile .portrait .caption{padding:13px 5px 5px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+ #profile .portrait .caption strong{font-weight:700;font-size:21px}
+ #profile .portrait .caption small{font-size:13px;line-height:1.4;color:#385453}
  @media(min-width:1101px){#profile .about-top{grid-template-columns:minmax(300px,425px) minmax(0,1fr)}}
  @media(max-width:850px){#profile .portrait-group{max-width:365px}}
  </style>`)
@@ -48,6 +51,14 @@ export function template(name:string,page?:any){
    code=code.replace("bd();setInterval(bd,15000)","if($('#bdtime')){bd();setInterval(bd,15000)}")
     .replace("const canvas=$('.terrain canvas')","if(!$('.terrain canvas'))return;const canvas=$('.terrain canvas')")
     .replace("value=Number(label.match(/[\\d.]+/)[0])","value=Number(label.match(/[\\d.]+/)?.[0]||0)")
+  }
+  if(code.includes('function openIntro()')){
+   code=code.replace(/if\(!reduce(?:&&!location.hash)?\)openIntro\(\)/, `let playIntro=!reduce&&!location.hash&&!document.hidden&&!navigator.connection?.saveData;
+    try{if(sessionStorage.getItem('siam-intro'))playIntro=false;if(playIntro)sessionStorage.setItem('siam-intro','1')}catch{}
+    if(playIntro)openIntro()`)
+    .replace(/\(t-opening\)\/\d+/, '(t-opening)/410')
+    .replace(/t-opening>\d+/, 't-opening>440')
+    .replace("$('.intro-track i').style.width=pct+'%';","$('.intro-track i').style.transform='scaleX('+pct/100+')';")
   }
   $(node).text(code)
  })

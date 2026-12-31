@@ -26,7 +26,7 @@ type Thread = {
   created: string
   updated: string
   path: string
-  lead?: { name: string; email: string; website: string }
+  lead?: { name: string; email: string; whatsapp?: string; website: string }
   messages: { role: 'assistant' | 'user'; content: string; at: string }[]
   summary: string
   service: string
@@ -146,7 +146,7 @@ function Inbox({ data, send, load }: any) {
       (!priority || priority === r.priority) &&
       [
         nameOf(r),
-        r.lead?.email,
+        r.lead?.email, r.lead?.whatsapp,
         r.lead?.website,
         r.path,
         r.notes,
@@ -289,6 +289,7 @@ function Inbox({ data, send, load }: any) {
                       <Mail /> {selected.lead.email}
                     </a>
                   )}
+                  {selected.lead?.whatsapp && <a target="_blank" rel="noopener noreferrer" href={'https://wa.me/'+selected.lead.whatsapp.slice(1)}>WhatsApp · {selected.lead.whatsapp} ↗</a>}
                   {website && (
                     <a href={website} target="_blank" rel="noopener noreferrer">
                       {selected.lead?.website} ↗

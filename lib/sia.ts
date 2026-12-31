@@ -42,10 +42,15 @@ const schema = z
           .min(1)
           .max(80)
           .regex(/^[^\r\n]+$/),
-        email: z.email().max(254),
+        email: z.union([z.email().max(254), z.literal('')]).default(''),
+        whatsapp: z.string().regex(/^\+[1-9]\d{7,14}$/).optional(),
+        interest: z.string().trim().max(1000).optional(),
+        extra: z.string().trim().max(1000).optional(),
+        answers: z.array(z.string().max(1000)).max(12).optional(),
+        noSite: z.boolean().optional(),
         website: z.string().trim().max(200).optional().default(''),
         consent: z.literal(true),
-      })
+      }).refine(v => !!(v.email || v.whatsapp))
       .optional(),
   })
   .refine((v) => !!v.message !== !!v.lead)
@@ -57,7 +62,7 @@ async function sendMail(c: any, chat?: any) {
     ? [
         'Someone requested a follow-up through Sia.',
         'Name: ' + l.name,
-        'Email: ' + l.email,
+        l.email ? 'Email: ' + l.email : 'WhatsApp: ' + l.whatsapp,
         'Website: ' + (l.website || 'Not supplied'),
         'Source: ' + chat.path,
         'Interest: ' + chat.service,
@@ -83,7 +88,7 @@ async function sendMail(c: any, chat?: any) {
       body: JSON.stringify({
         from: c.from,
         to: [c.recipient],
-        reply_to: l?.email,
+        reply_to: l?.email || undefined,
         subject: l ? 'Sia · New follow-up request · ' + chat.id.slice(0, 8) : 'Sia · Email connection test',
         text,
       }),
@@ -185,7 +190,15 @@ export async function chatRequest(body: unknown, ip: string) {
     chat.read = false
     chat.updated = at
     if (b.lead) {
-      chat.lead = b.lead
+      const {interest, extra, noSite, answers, ...contact} = b.lead
+      chat.lead = contact
+      if(interest || extra || noSite){
+        const brief = [interest, noSite ? 'No website yet' : contact.website, extra].filter(Boolean).join(' · ')
+        chat.service = interest?.slice(0,90) || chat.service
+        chat.summary = brief.slice(0,800)
+        const replies = (answers?.length ? answers : [brief]).map(content => ({role:'user' as const, content:content.slice(0,1800), at}))
+        chat.messages = [...chat.messages.slice(replies.length - 60), ...replies]
+      }
       chat.sharedAt = at
       if (c.notifications) {
         chat.mail = 'pending'
@@ -208,6 +221,10 @@ export async function chatRequest(body: unknown, ip: string) {
               'Requested a follow-up from Siam.',
             details: {
               website: b.lead.website,
+              ...(contact.whatsapp ? {whatsapp:contact.whatsapp} : {}),
+              ...(interest ? {interest} : {}),
+              ...(extra ? {extra} : {}),
+              ...(noSite ? {siteStatus:'No website yet'} : {}),
               sourcePage: chat.path,
               conversation: id,
               service: chat.service,
@@ -229,7 +246,7 @@ export async function chatRequest(body: unknown, ip: string) {
     if (c.notifications) await deliver(key, c).catch(() => {})
     return {
       token,
-      answer: 'Thank you. Your follow-up request is saved for Siam.',
+      answer: 'Thank you, ' + b.lead.name + '! Your details are in Siam’s inbox. He’ll follow up personally. I’m glad we could talk.',
       submitted: true,
       fallback: false,
     }

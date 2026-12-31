@@ -23,7 +23,7 @@ export const schemas={
  projects:z.strictObject({...publication,slug:slug.min(1),summary:str,challenge:str,solution:str,outcome:str,tags:z.array(str),gallery:z.array(id),categories:z.array(id),live:href,repo:href,featured:z.boolean()}),
  categories:z.strictObject({...common,slug:slug.min(1)}),
  media:z.strictObject({...common,key:z.string().regex(/^[a-f0-9-]+\.(webp|pdf|mp4)$/),size:z.number().int().positive(),width:z.number().int().positive(),height:z.number().int().positive(),alt:str,x:z.number().min(0).max(1),y:z.number().min(0).max(1),mime:z.enum(['image/webp','application/pdf','video/mp4']),createdAt:str}),
- inquiries:z.strictObject({...common,receivedAt:str.optional(),followUp:str.optional(),stage:z.enum(['New','Contacted','Qualified','Won','Closed']).optional(),notes:str.optional(),email:z.email(),message:str,read:z.boolean(),details:z.record(z.string(),str)}),
+ inquiries:z.strictObject({...common,receivedAt:str.optional(),followUp:str.optional(),stage:z.enum(['New','Contacted','Qualified','Won','Closed']).optional(),notes:str.optional(),email:z.union([z.email(),z.literal('')]),message:str,read:z.boolean(),details:z.record(z.string(),str)}).refine(v=>!!v.email||/^\+[1-9]\d{7,14}$/.test(v.details.whatsapp||''),'Provide an email or WhatsApp number'),
  site_settings:z.strictObject({...common,
  snippets:z.array(z.strictObject({id,title,location:z.enum(['Head','Body','Footer']),type:z.enum(['JSON-LD','HTML','CSS','JavaScript']),path:z.string().max(201).regex(/^(?:\/[a-z0-9/-]*)?$/),code:z.string().trim().min(1).max(30000),enabled:z.boolean()}).refine(s=>{
   if(s.type!=='JSON-LD')return true

@@ -99,6 +99,14 @@ test('homepage strips follow the hero and section links open the archives',async
  const $=load(await (await serve(req,'')).text())
  const metrics=$('#home + .ticker + .metrics .metric')
  assert.deepEqual(metrics.find('b').toArray().map(n=>$(n).text()),['+220%','+180%','250+','4.2×'])
+ assert.match(metrics.last().text(),/Meta Ads ROAS/)
+ assert.equal($('#brandInput').attr('value'),undefined)
+ assert.equal($('#focus option').last().text(),'Help me decide')
+ assert.deepEqual($('#services a.service').toArray().map(n=>$(n).attr('href')),['/services#geo','/answer-engine-optimization-aeo','/services#technical','/services#local','/services#content','/services#strategy'])
+ for(const path of ['about','case-study','case-study/meta-ads-roi']){
+  const html=await (await serve(req,path)).text()
+  assert.doesNotMatch(html,/return on investment|net profit|(?<!-)\bROI\b/i)
+ }
  assert.equal($('.ticker').length,1)
  assert.equal($('#navlinks a.navlink').first().attr('href'),'/')
  assert.equal($('header a.brand').attr('href'),'/')
@@ -108,7 +116,7 @@ test('homepage strips follow the hero and section links open the archives',async
  assert.equal($('#servicesMenu .service-actions a').last().attr('href'),'/#lab')
  assert.equal($('#services .head a.btn').attr('href'),'/services')
  assert.equal($('#proof .head a.btn').attr('href'),'/case-study')
- assert.match($('#strategist-portrait-size').text(),/#profile \.portrait-group \.portrait-pic\{aspect-ratio:393\/452\}/)
+ assert.match($('#strategist-portrait-size').text(),/#profile \.portrait-group \.portrait-pic\{aspect-ratio:405\/470\}/)
  assert.doesNotMatch($('script').text(),/const navTargets=|sections\.forEach\(\(\[el,label\]\)/)
  assert.match($('script').text(),/function updateProgress\(\)/)
  assert.equal((await serve(req,'service')).headers.get('location'),'https://siamsamin.com/services')

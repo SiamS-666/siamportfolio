@@ -64,5 +64,12 @@ test('Sia consent, provider fallback, lead, notifications, quota and admin isola
   await db.transaction(t=>restoreChats(t,copy.chats))
   assert.equal((await admin()).threads.length,2)
   await assert.rejects(chatRequest(b,'local'))
+  const request={consent:true,path:'/',lead:{name:'Buyer',whatsapp:'+8801700000000',interest:'SEO',noSite:true,extra:'Local clients',consent:true}}
+  await assert.rejects(chatRequest({...request,lead:{...request.lead,whatsapp:'invalid'}},'local'))
+  await chatRequest(request,'local')
+  const phone=(await admin()).threads.find((x:any)=>x.lead?.whatsapp)
+  const inquiry=(await one(sql`select data from records where id=${phone.inquiryId}`)).data
+  assert.equal(inquiry.details.whatsapp,request.lead.whatsapp)
+  assert.match(inquiry.message,/Local clients/)
  }finally{globalThis.fetch=original}
 })

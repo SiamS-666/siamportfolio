@@ -22,11 +22,11 @@
   const icon = key => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[key]+'"/></svg>'
   const orb = '<span class="orb">'+icon('sparkle')+'</span>'
   root.innerHTML = `<style>
-  :host{all:initial;position:fixed;z-index:1200;right:max(22px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));font:14px/1.5 DM,system-ui,sans-serif;color:#102f3e;--sia:#007963;--navy:#102f3e;--lime:#d6f77c;color-scheme:light}
+  :host{all:initial;position:fixed;z-index:1200;right:max(22px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));font:14px/1.5 DM,system-ui,sans-serif;color:#102f3e;--sia:#007963;--navy:#102f3e;--lime:#53d6b0;color-scheme:light}
   [hidden]{display:none!important}
   button,a{-webkit-tap-highlight-color:transparent}
   svg,.orb{flex:none}
-  .orb{position:relative;display:grid;place-items:center;border-radius:50%;width:34px;height:34px;background:radial-gradient(circle at 25% 20%,#f8ffe6,#b3f790 14%,#15b493 46%,#084c50 72%,#a9ffcb);box-shadow:inset 0 0 5px #fbffbe,0 0 14px #78f7be55}
+  .orb{position:relative;display:grid;place-items:center;border-radius:50%;width:34px;height:34px;background:radial-gradient(circle at 25% 20%,#f8ffe6,#a8ffe3 14%,#53d6b0 36%,#089579 58%,#084c50 72%,#a9ffcb);box-shadow:inset 0 0 5px #fbffbe,0 0 14px #78f7be55}
   .orb svg{color:white;filter:drop-shadow(0px 1px 2px #005e5b);stroke-width:2}
   #launcher{border:1px solid #ffffff50;background:linear-gradient(120deg,var(--navy) 15%,var(--sia) 160%);color:white;box-shadow:0 8px 26px #062d3040,0 2px 6px #042e2f1f;display:flex;align-items:center;gap:10px;font:700 14px DM,system-ui,sans-serif;border-radius:32px;padding:8px 17px 8px 8px;cursor:pointer;transition:transform .2s ease}
   #launcher:focus-visible,a:focus-visible,button:focus-visible{outline:3px solid #15b493;outline-offset:3px}
@@ -39,7 +39,7 @@
   #peek strong{display:block;font-size:16px;line-height:1.35;margin-bottom:5px}
   #peek #dismiss{position:absolute;top:0;right:0;padding:10px}
   #log .reply{margin-left:32px;max-width:calc(100% - 32px);position:relative}
-  #log .reply .orb{position:absolute;left:-32px;top:6px;width:24px;height:24px}
+  #log .reply .orb{position:absolute;left:-31px;top:5px;width:19px;height:19px}
   #notice{font:12px/1.4 system-ui;color:#46615e;text-align:center;margin-top:7px}
   #notice svg{width:14px;height:14px;vertical-align:-2px}
   @media(prefers-reduced-motion:no-preference){
@@ -83,7 +83,7 @@
   function create(){
     const css=document.createElement('link')
     css.rel='stylesheet'
-    css.href='/static/sia.css'
+    css.href='/static/sia.css?v=2'
     ready=new Promise(resolve=>{
       css.onload=resolve
       css.onerror=()=>{location.href='/contact'}
@@ -117,6 +117,13 @@
         <div id="notice">${icon('lock')} ${location.protocol==='https:'?'Encrypted in transit. ':''}By sending, you agree to Cloudflare or Groq processing messages and Siam saving the chat.</div>
       </form>
       <nav aria-label="Contact Siam"><a id="book" target="_blank" rel="noopener noreferrer">${icon('calendar')}Book a meeting</a><a id="whatsapp" target="_blank" rel="noopener noreferrer">${icon('wa')}WhatsApp</a><a id="contact" href="/contact">${icon('mail')}Contact</a></nav>`
+    const toggle=document.createElement('button')
+    toggle.id='chat-toggle'
+    toggle.type='button'
+    toggle.setAttribute('aria-label','Minimize chat')
+    toggle.innerHTML=orb+icon('close')
+    toggle.onclick=()=>dialog.close()
+    dialog.append(toggle)
     root.append(dialog)
     $('#book').href=safeLink(config.calendly,['calendly.com','www.calendly.com'])
     $('#whatsapp').href=safeLink(config.whatsapp,['wa.me','api.whatsapp.com'])
@@ -151,12 +158,12 @@
       $('header small').textContent=fallback?'Choose a direct contact option':"Siam’s AI growth assistant"
       $('#reset').hidden=!ai
       $('#reset').disabled=busy
-      const choices=!askingName()&&!session.started&&!session.token
+      const choices=prompts()&&!askingName()
       $('#prompts').hidden=fallback||busy||!choices||!lead.hidden||session.submitted
-      question.placeholder=askingName()?'Type your name...':choices?'Or type your own reply...':'Type a message...'
+      question.placeholder=({site:'Website or business name…',name:'Type your name…',contact:'Email or WhatsApp with +country code…',more:'Add a detail or choose below…',extra:'What else should Siam know?'})[session.step] || (askingName()?'Type your name...':choices?'Or type your own reply...':'Type a message...')
       question.setAttribute('aria-label',askingName()?'Your name':'Message')
       $('#status').classList.toggle('typing',busy)
-      $('#actions').hidden=fallback||session.submitted||!lead.hidden
+      $('#actions').hidden=fallback||session.submitted||!lead.hidden||askingName()||!!session.step&&session.step!=='chat'
       compose.hidden=fallback||!lead.hidden||session.submitted
       for(const b of root.querySelectorAll('form button,#handover'))b.disabled=busy
       question.readOnly=busy
@@ -204,15 +211,83 @@
         bottom()
       }
     }
-    for(const label of ['Improve my SEO','AI search (AEO / GEO)','Local SEO','Technical SEO','Get more leads','Discuss pricing','Something else']){
-      const b=document.createElement('button')
-      b.textContent=label
-      b.onclick=()=>{
-        if(label==='Something else'||question.value.trim()){question.focus();return}
-        question.value=label
-        compose.requestSubmit()
+    const services={
+      'Improve my SEO':'SEO helps people find your business when they’re already looking for what you sell.',
+      'AI search (AEO / GEO)':'Clear answers and credible mentions help AI search tools understand when to recommend your business.',
+      'Local SEO':'An accurate Google Business Profile can turn nearby searches into calls and visits.',
+      'Technical SEO':'Fixing slow pages and crawl issues helps customers and search engines reach the right pages.',
+      'Meta Ads':'A focused offer and conversion tracking help you see which ads bring customers, not just clicks.',
+      'Get more leads':'We can look at where visitors drop off and make it easier for them to enquire.',
+      'Website design':'A fast, clear website gives potential customers a place to explore your services and contact you.',
+      'Discuss pricing':'Siam can tailor a quote to your goals and the amount of work your site needs.'
+    }
+    function prompts(){
+      const stage=session.step
+      const options=stage==='site'?['No website yet']:stage==='more'?['Yes','No, send to Siam']:stage==='extra'?['Send to Siam']:stage==='contact'?['Skip for now']:stage||session.started||session.token?[]:[...Object.keys(services),'Something else']
+      $('#prompts').replaceChildren()
+      for(const label of options){
+        const b=document.createElement('button')
+        b.textContent=label
+        b.onclick=()=>{
+          if(label==='Something else'||question.value.trim()){question.focus();return}
+          question.value=label
+          compose.requestSubmit()
+        }
+        $('#prompts').append(b)
       }
-      $('#prompts').append(b)
+      return options.length>0
+    }
+    function guide(message){
+      const stage=session.step
+      const reply=(next,text)=>{
+        add({sent:true,text:message})
+        session.step=next
+        busy=true
+        status(name+' is typing')
+        controls()
+        bottom()
+        setTimeout(()=>{busy=false;status('');add({text});controls();bottom()},350)
+        return true
+      }
+      if(!stage&&!session.started&&!session.token){
+        if(!services[message]&&(/\?|^(how|why|can|do|what|when|where|is|are)\b/i.test(message)))return false
+        session.interest=message
+        return reply('site',(services[message]?'Great! '+services[message]:'Thanks for explaining. Seeing your current online presence will help Siam suggest a practical next step.')+' What’s your website or business name?')
+      }
+      if(stage==='site'){
+        session.noSite=/^(no|none|no (web)?site( yet)?|not yet|not website yet|n\/a|i (don.t|do not) have (a )?(web)?site( yet)?)[.! ]*$/i.test(message)
+        if(!session.noSite&&message.length>200)return reply('site','Please send just the website address or business name.')
+        session.website=session.noSite?'':message
+        const context=session.noSite?'That’s fine! For SEO, a website or an eligible Google Business Profile is a good starting point. Siam can help you build a site, too. ':'Thanks! '
+        return reply(session.visitor?'contact':'name',context+(session.visitor?'Where can Siam follow up? Share an email or WhatsApp number with country code, or skip for now.':'What name should Siam use for your follow-up?'))
+      }
+      if(stage==='name'){
+        if(message.length>80||/[\r\n]/.test(message))return reply('name','A short name is enough. What should Siam call you?')
+        session.visitor=message
+        return reply('contact','What email or WhatsApp number can Siam reach you on? Please include the country code.')
+      }
+      if(stage==='contact'){
+        if(/^skip( for now)?$/i.test(message))return reply('chat','Of course. What else would you like to know?')
+        const phone=message.replace(/[\s().-]/g,'').replace(/^00/,'+')
+        if(/^\+[1-9]\d{7,14}$/.test(phone))session.whatsapp=phone
+        else if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(message)&&message.length<=254)session.email=message
+        else return reply('contact','Please enter a valid email or a WhatsApp number starting with + and your country code.')
+        return reply('more','Anything else you’d like Siam to know before I send your details and chat to him?')
+      }
+      if(stage==='more'||stage==='extra'){
+        if(/^(no|nope|no thanks|no, send to siam|send( to siam)?|nothing else|that.s all|done)[.! ]*$/i.test(message)){
+          add({sent:true,text:message})
+          const answers=session.history.filter(m=>m.sent).slice(-12).map(m=>m.text.slice(0,1000))
+          send({lead:{answers:new Blob([JSON.stringify(answers)]).size<4200?answers:undefined,name:session.visitor,email:session.email||'',whatsapp:session.whatsapp,website:session.website,interest:session.interest,extra:session.extra,noSite:session.noSite,consent:true}})
+          return true
+        }
+        if(/^(yes|yeah|sure)[.! ]*$/i.test(message))return reply('extra','I’m listening. Tell me about your priorities, deadline or anything else that matters.')
+        const extra=[session.extra,message].filter(Boolean).join(' · ')
+        if(extra.length>1000)return reply('extra','Your earlier notes are saved. Please shorten that last detail or choose Send to Siam.')
+        session.extra=extra
+        return reply('extra','Got it. I’ll include that. Add another detail or choose “Send to Siam” when you’re ready.')
+      }
+      return false
     }
     function resize(){
       question.style.height='auto'
@@ -246,7 +321,7 @@
           setTimeout(()=>{
             busy=false
             status('')
-            add({text:greeting?'Hi there! What should I call you? You can also type “skip”.':(skip?'No problem!':'Nice to meet you, '+candidate+'!')+' What would you like to improve? Pick a topic or tell me what’s getting in the way.'})
+            add({text:greeting?'Hi there! What should I call you? You can also type “skip”.':(skip?'No problem!':'Nice to meet you, '+candidate+'!')+' What can I help you with? Choose a service or tell me in your own words.'})
             controls()
             bottom()
           },450)
@@ -254,7 +329,7 @@
         }
         session.introduced=true
       }
-      send({message})
+      if(!guide(message))send({message})
     }
     $('#handover').onclick=()=>{
       if(session.visitor&&!lead.elements.namedItem('name').value)lead.elements.namedItem('name').value=session.visitor
