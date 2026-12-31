@@ -1,3 +1,4 @@
+import {conversion} from './conversion'
 import {read as readSia} from './sia-state'
 import {createHash} from 'node:crypto'
 import {optimizePublicPage} from './performance'
@@ -231,8 +232,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  #insights .head > .btn.hero-hover{justify-self:end;align-self:end;width:max-content;max-width:100%}
  @media(prefers-reduced-motion:reduce){.btn.hero-hover,.btn.hero-hover:before,.btn.hero-hover .arrow{transition:none!important}}
  </style>`)
- $('form#brief,form#project').append('<input hidden name="trap" tabindex="-1" autocomplete="off"><p>Send to Siam stores your details for a response.</p><button type="button" class="cmsSend">Send to Siam</button><output aria-live="polite"></output>')
- $('body').append('<script>document.querySelectorAll(".cmsSend").forEach(b=>b.onclick=async()=>{const f=b.form;if(!f.reportValidity())return;b.disabled=true;const out=b.nextElementSibling;try{const r=await fetch("/api/cms/inquiry",{method:"POST",headers:{"Content-Type":"application/json","X-CMS":"1"},body:JSON.stringify({...Object.fromEntries([...new Set(new FormData(f).keys())].map(k=>[k,new FormData(f).getAll(k).join(", ")])),sourcePage:location.pathname})});if(!r.ok)throw Error();out.textContent="Received. Thank you."}catch{out.textContent="Unable to send. Please use email.";b.disabled=false}})</script>')
+ conversion($)
  if(!canvas)optimizePublicPage($)
  if(canvas){
   $('script,iframe,object,embed,base,meta[http-equiv],.intro').remove()
