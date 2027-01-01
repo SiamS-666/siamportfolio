@@ -7,7 +7,7 @@ const groups = [
     links: [
       ['strategy', 'SEO strategy & consulting', 'Audits, priorities and roadmaps', 'M4 19V5M4 19h16M7 14l4-4 3 3 6-7M15 6h5v5'],
       ['technical', 'Technical SEO', 'Crawling, indexing and speed', 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16'],
-      ['content', 'Content & on-page SEO', 'Search intent and internal links', 'M13 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M17 3l4 4-10 10-5 1 1-5zM15 5l4 4'],
+      ['content', 'On-Page & Content SEO', 'Search intent and internal links', 'M13 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M17 3l4 4-10 10-5 1 1-5zM15 5l4 4'],
       ['off-page', 'Off-page SEO', 'Link building and digital PR', 'M10 14l4-4M8 9l-3 3a5 5 0 0 0 7 7l3-3M16 15l3-3a5 5 0 0 0-7-7L9 8'],
     ],
   },
@@ -22,9 +22,14 @@ const groups = [
   },
 ]
 const arrow = '<span aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></span>'
+const servicePages:Record<string,string>={
+  aeo:'/answer-engine-optimization-aeo',
+  technical:'/services/technical-seo',
+  content:'/services/on-page-seo',
+}
 const markup = '<div class="service-groups">' + groups.map(({title,links}) =>
   `<div role="group" aria-label="${title}"><p class="micro">${title}</p>${links.map(([key,label,hint,path]) =>
-    `<a class="service-choice" href="${key==='aeo'?'/answer-engine-optimization-aeo':key==='technical'?'/services/technical-seo':'/services#'+key}">
+    `<a class="service-choice" href="${servicePages[key]||'/services#'+key}">
       <i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg></i>
       <span>${label}<small>${hint}</small></span></a>`
   ).join('')}</div>`

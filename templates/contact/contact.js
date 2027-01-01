@@ -26,6 +26,18 @@
     $('label[for="phone"] span small').hidden = required;
     error('phone');
   }
+  const query=new URLSearchParams(location.search);
+  const contentReview=query.get('service')==='on-page-seo';
+  if(contentReview){
+    const serviceField=document.createElement('input');
+    serviceField.type='hidden';
+    serviceField.name='service';
+    serviceField.value='On-Page & Content SEO';
+    form.append(serviceField);
+    $('#audit-note').textContent='Send one public page. I’ll suggest the first edit I’d make to help a customer take the next step.';
+    $('#website').placeholder='example.com/your-service';
+    $('#message').placeholder='For example, we want more quote requests from wholesale buyers.';
+  }
   function changeMode(asAudit) {
     audit = asAudit;
     $('#exit-audit').hidden = $('#audit-note').hidden = !audit;
@@ -33,6 +45,10 @@
     $('label[for="website"] span small').hidden = audit;
     $('#form-title').textContent = audit ? 'Request a free SEO audit' : 'Tell me about your business.';
     $('#question').textContent = audit ? 'What should I look at first?' : 'What’s the main challenge?';
+    if(contentReview){
+      $('#form-title').textContent=audit?'Get a free page review':'Discuss on-page SEO';
+      $('#question').textContent='Who would you like to hear from, and what should they do on this page?';
+    }
     submit.firstElementChild.textContent = live ? (audit?'Send audit request':'Send my enquiry') : (audit?'Review audit request':'Review my enquiry');
     error('website');
     status.textContent = '';
@@ -155,7 +171,6 @@
   submit.disabled = false;
   if(live) $('#notice').textContent='Your details will be used to respond to your enquiry.';
   submit.classList.toggle('direct-send',live);
-  const query=new URLSearchParams(location.search);
   const service=new Map([['technical-seo','technical'],['local-seo','local'],['aeo','ai'],['geo','ai'],
     ['ecommerce-seo','sales'],['on-page-seo','leads'],['seo-consulting','advice']]).get(query.get('service'));
   if(service && !goals.some(c=>c.checked)) goals.find(c=>c.value===service).checked=true;
