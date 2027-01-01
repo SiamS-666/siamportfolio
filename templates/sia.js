@@ -20,7 +20,12 @@
     arrow:'M5 19 19 5M7 5h12v12',
   }
   const icon = key => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[key]+'"/></svg>'
-  const orb = '<span class="orb">'+icon('sparkle')+'</span>'
+  const orb = `<span class="orb"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+    <rect x="3" y="7" width="26" height="20" rx="10" fill="white"/>
+    <g fill="var(--navy)" class="eyes"><ellipse cx="11" cy="16" rx="2" ry="3"/><ellipse cx="21" cy="16" rx="2" ry="3"/></g>
+    <path d="M13 21q3 3 6 0" fill="none" stroke="var(--navy)" stroke-linecap="round"/>
+    <path d="M16 8V4" stroke="white"/><circle cx="16" cy="3" r="2" fill="var(--lime)"/>
+  </svg></span>`
   root.innerHTML = `<style>
   :host{all:initial;position:fixed;z-index:1200;right:max(22px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));font:14px/1.5 DM,system-ui,sans-serif;color:#102f3e;--sia:#007963;--navy:#102f3e;--lime:#53d6b0;color-scheme:light}
   [hidden]{display:none!important}
@@ -31,15 +36,23 @@
   #launcher{border:1px solid #ffffff50;background:linear-gradient(120deg,var(--navy) 15%,var(--sia) 160%);color:white;box-shadow:0 8px 26px #062d3040,0 2px 6px #042e2f1f;display:flex;align-items:center;gap:10px;font:700 14px DM,system-ui,sans-serif;border-radius:32px;padding:8px 17px 8px 8px;cursor:pointer;transition:transform .2s ease}
   #launcher:focus-visible,a:focus-visible,button:focus-visible{outline:3px solid #15b493;outline-offset:3px}
   @media(hover:hover){#launcher:hover{transform:translateY(-3px)}}
-  @media(prefers-reduced-motion:no-preference){#launcher:hover .orb svg{animation:sia-spin .6s ease-out}@keyframes sia-spin{to{transform:rotate(360deg)}}}
+  #peek .wave{display:inline-block;transform-origin:75% 85%}
+  @media(prefers-reduced-motion:no-preference){
+    #peek .wave{animation:wave .42s ease-in-out 4 alternate}
+    #peek:not([hidden]) + #launcher .orb,#launcher:hover .orb{animation:nod .7s ease-in-out 2}
+    #launcher .eyes{transform-origin:center;animation:blink 5s infinite}
+    @keyframes wave{to{transform:rotate(28deg)}}
+    @keyframes nod{50%{transform:translateY(-3px) rotate(-10deg)}}
+    @keyframes blink{0%,93%,99%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+  }
   @media(max-width:600px){:host{right:14px;bottom:calc(14px + env(safe-area-inset-bottom))}#launcher{font-size:13px;padding:6px 14px 6px 6px;gap:7px}}
   @media print{:host{display:none!important}}
   #peek{position:absolute;bottom:calc(100% + 14px);right:0;width:min(265px,85vw);border-radius:20px 20px 5px;background:white;box-shadow:0 10px 38px #102f3e26;border:1px solid #daeae6}
   #peek button{cursor:pointer;border:0;background:none;color:var(--navy);font:inherit;text-align:left;padding:17px 38px 17px 18px}
   #peek strong{display:block;font-size:16px;line-height:1.35;margin-bottom:5px}
   #peek #dismiss{position:absolute;top:0;right:0;padding:10px}
-  #log .reply{margin-left:32px;max-width:calc(100% - 32px);position:relative}
-  #log .reply .orb{position:absolute;left:-31px;top:5px;width:19px;height:19px}
+  #log .reply{position:relative}
+  #log .reply .orb{position:absolute;left:-25px;top:6px;width:18px;height:18px}
   #notice{font:12px/1.4 system-ui;color:#46615e;text-align:center;margin-top:7px}
   #notice svg{width:14px;height:14px;vertical-align:-2px}
   @media(prefers-reduced-motion:no-preference){
@@ -50,7 +63,7 @@
   }
   @media(max-height:480px){#peek{display:none}}
   </style>
-  <div id="peek" hidden><button id="hello"><strong></strong>How can I help you?</button><button id="dismiss" aria-label="Dismiss greeting">${icon('close')}</button></div>
+  <div id="peek" hidden><button id="hello"><strong><span class="wave" aria-hidden="true">👋</span> <span id="hi"></span></strong><span id="line"></span></button><button id="dismiss" aria-label="Dismiss greeting">${icon('close')}</button></div>
   <button id="launcher" type="button" aria-expanded="false" aria-controls="panel">${orb}<span></span></button>`
   if (/^#[\da-f]{6}$/i.test(config.accent))host.style.setProperty('--sia',config.accent)
   const launch=$('#launcher')
@@ -68,22 +81,44 @@
   const persist=()=>{
     try{sessionStorage.setItem(key,JSON.stringify(session))}catch{}
   }
+  const peek=$('#peek')
+  let reminder, stopped=!ai
+  try{stopped ||= !!(sessionStorage.getItem(key)||sessionStorage.getItem('sia-muted'))}catch{}
+  function hidePeek(){
+    clearTimeout(reminder)
+    peek.hidden=true
+  }
+  function schedule(delay=10000+Math.random()*5000){
+    hidePeek()
+    if(!stopped&&!document.hidden)reminder=setTimeout(greet,delay)
+  }
+  function greet(){
+    if(stopped||document.hidden)return
+    if(document.querySelector('dialog[open]')||document.activeElement?.matches('input,textarea,select,[contenteditable]'))return schedule()
+    const line='How can I help you?'
+    $('#hi').textContent='Hi, I’m '+name+', Siam’s AI assistant.'
+    $('#hello').setAttribute('aria-label',$('#hi').textContent+' '+line)
+    peek.hidden=false
+    let i=matchMedia('(prefers-reduced-motion: reduce)').matches?line.length:0
+    function type(){
+      $('#line').textContent=line.slice(0,++i)
+      reminder=i<line.length?setTimeout(type,55):setTimeout(()=>schedule(),5000)
+    }
+    type()
+  }
   const dismiss=()=>{
-    $('#peek').hidden=true
-    try{sessionStorage.setItem('sia-intro','seen')}catch{}
+    stopped=true
+    hidePeek()
+    try{sessionStorage.setItem('sia-muted','1')}catch{}
   }
   $('#dismiss').onclick=dismiss
   $('#hello').onclick=()=>launch.click()
-  if(ai)setTimeout(()=>{
-    try{if(dialog||document.hidden||sessionStorage.getItem(key)||sessionStorage.getItem('sia-intro'))return}catch{return}
-    $('#hello strong').textContent='Hi, I’m '+name+', Siam’s AI assistant.'
-    $('#peek').hidden=false
-    setTimeout(dismiss,12000)
-  },3000)
+  document.addEventListener('visibilitychange',()=>schedule())
+  schedule(3000)
   function create(){
     const css=document.createElement('link')
     css.rel='stylesheet'
-    css.href='/static/sia.css?v=2'
+    css.href='/static/sia.css?v=3'
     ready=new Promise(resolve=>{
       css.onload=resolve
       css.onerror=()=>{location.href='/contact'}
@@ -160,7 +195,7 @@
       $('#reset').disabled=busy
       const choices=prompts()&&!askingName()
       $('#prompts').hidden=fallback||busy||!choices||!lead.hidden||session.submitted
-      question.placeholder=({site:'Website or business name…',name:'Type your name…',contact:'Email or WhatsApp with +country code…',more:'Add a detail or choose below…',extra:'What else should Siam know?'})[session.step] || (askingName()?'Type your name...':choices?'Or type your own reply...':'Type a message...')
+      question.placeholder=({social:'Facebook Page link or Instagram @handle…',site:'Website or business name…',name:'Type your name…',contact:'Email or WhatsApp with +country code…',more:'Add a detail or choose below…',extra:'What else should Siam know?'})[session.step] || (askingName()?'Type your name...':choices?'Or type your own reply...':'Type a message...')
       question.setAttribute('aria-label',askingName()?'Your name':'Message')
       $('#status').classList.toggle('typing',busy)
       $('#actions').hidden=fallback||session.submitted||!lead.hidden||askingName()||!!session.step&&session.step!=='chat'
@@ -223,7 +258,7 @@
     }
     function prompts(){
       const stage=session.step
-      const options=stage==='site'?['No website yet']:stage==='more'?['Yes','No, send to Siam']:stage==='extra'?['Send to Siam']:stage==='contact'?['Skip for now']:stage||session.started||session.token?[]:[...Object.keys(services),'Something else']
+      const options=stage==='social'?['No account yet','Skip for now']:stage==='site'?['No website yet']:stage==='more'?['Yes','No, send to Siam']:stage==='extra'?['Send to Siam']:stage==='contact'?['Skip for now']:stage||session.started||session.token?[]:[...Object.keys(services),'Something else']
       $('#prompts').replaceChildren()
       for(const label of options){
         const b=document.createElement('button')
@@ -252,7 +287,17 @@
       if(!stage&&!session.started&&!session.token){
         if(!services[message]&&(/\?|^(how|why|can|do|what|when|where|is|are)\b/i.test(message)))return false
         session.interest=message
+        if(/^(meta|facebook|instagram|fb)( ads?)?$/i.test(message)){
+          return reply('social','Great! To plan ads that reach the right customers, could you share your Facebook business Page link or Instagram business @handle?')
+        }
         return reply('site',(services[message]?'Great! '+services[message]:'Thanks for explaining. Seeing your current online presence will help Siam suggest a practical next step.')+' What’s your website or business name?')
+      }
+      if(stage==='social'){
+        if(message.length>200)return reply('social','A public Page link or @handle is enough. Please keep it under 200 characters.')
+        const none=/^(no( account| page)?( yet)?|none|not yet)[.! ]*$/i.test(message)
+        if(!/^skip( for now)?$/i.test(message))session.extra='Facebook / Instagram: '+(none?'No account yet':message)
+        const context=none?'No problem. Siam can help you set up a business page. ':'Thanks! '
+        return reply(session.visitor?'contact':'name',context+(session.visitor?'What email or WhatsApp number can Siam reach you on? Please include your country code.':'What name should Siam use for your follow-up?'))
       }
       if(stage==='site'){
         session.noSite=/^(no|none|no (web)?site( yet)?|not yet|not website yet|n\/a|i (don.t|do not) have (a )?(web)?site( yet)?)[.! ]*$/i.test(message)

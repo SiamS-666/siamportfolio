@@ -262,7 +262,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   if(parts.Head)$('head').append(parts.Head)
   if(parts.Body)$('body').prepend(parts.Body)
   if(parts.Footer)$('body').append(parts.Footer)
-  if(sia&&sia.mode!=="off")$("body").append($("<script></script>").attr({src:"/static/sia.js?v=2",defer:"","data-sia":JSON.stringify(sia)}))
+  if(sia&&sia.mode!=="off")$("body").append($("<script></script>").attr({src:"/static/sia.js?v=3",defer:"","data-sia":JSON.stringify(sia)}))
  }
  const html=$.html()
  return send(['','about','case-study','case-study/meta-ads-roi'].includes(slug)?campaignCopy(html):html,undefined,preview)

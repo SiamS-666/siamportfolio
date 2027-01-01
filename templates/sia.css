@@ -20,13 +20,13 @@ header button{min-width:36px;height:36px;border-radius:50%}
 #confirm>div,#lead>div{justify-content:space-between;margin-top:12px}
 #clear,#lead button[type=submit]{background:var(--navy);color:white;padding:9px 15px}
 .scroll{flex:1;min-height:0;padding:20px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#afcac3 transparent;background:linear-gradient(180deg,#f4faf7,#fcfdfc)}
-#log{display:grid;gap:13px}
-article{font-size:14.5px;line-height:1.58;max-width:93%;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;padding:13px 16px;background:var(--mist);border-radius:5px 18px 18px 18px;justify-self:start}
+#log{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+article{font-size:14.5px;line-height:1.45;width:fit-content;max-width:78%;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;padding:9px 12px;background:var(--mist);border-radius:5px 18px 18px 18px;justify-self:start}
 article.sent{background:var(--navy);color:white;border-radius:18px 5px 18px 18px;justify-self:end}
 article a{display:block;margin-top:9px;text-decoration:underline;text-underline-offset:3px;color:var(--dark)}
-#prompts{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+#prompts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0 25px}
 #prompts button,#handover{color:var(--dark);font-size:13px;font-weight:600}
-#prompts button{padding:9px 13px;background:white;border-radius:22px;border:1px solid #c9e0d9}
+#prompts button{padding:8px 12px;background:white;border-radius:22px;border:1px solid #c9e0d9}
 #status:not(:empty){font-size:14px;color:var(--muted);margin-top:16px}
 .direct #status:not(:empty){font-weight:600;padding:14px;border-radius:14px;background:var(--mist)}
 #actions{padding:0 18px;background:#fcfdfc}
@@ -67,7 +67,7 @@ nav{padding-inline:10px}
 #panel header{border-radius:23px 23px 0 0}
 #panel nav{border-radius:0 0 23px 23px;background:white}
 #log .reply .orb svg{width:12px;height:12px}
-#log .reply{margin-left:29px;max-width:calc(100% - 29px)}
+#log .reply{margin-left:25px;max-width:77%}
 .scroll{padding-left:13px}
 #prompts button:hover{border-color:#53d6b0;background:#e1f6ef}
 #chat-toggle{position:absolute;right:0;top:calc(100% + 12px);width:50px;height:50px;border-radius:50%;background:#103d43;border:2px solid #53d6b0;color:white;box-shadow:0 5px 20px #082b3940}
@@ -85,6 +85,6 @@ nav{padding-inline:10px}
 @media(max-height:559px){#chat-toggle{display:none}}
 @media(prefers-reduced-motion:no-preference){
  :host-context(.no-motion) .orb{animation:none}
- header .orb svg,#launcher .orb{animation:sia-float 4s ease-in-out infinite}
+ header .orb svg{animation:sia-float 4s ease-in-out infinite}
  @keyframes sia-float{50%{transform:translateY(-2px) rotate(6deg)}}
 }
