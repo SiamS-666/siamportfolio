@@ -77,7 +77,11 @@ import {MessagesSquare,BookOpenText,Bot} from 'lucide-react'
 const Sia=dynamic(()=>import('./Sia'))
 import { Backups, Snippets } from './Controls'
 import { Ellipsis, CodeXml, HardDrive } from 'lucide-react'
+import {StudioMenu} from './StudioMenu'
+import {DiscoveryPanel} from './DiscoveryPanel'
 const nav: any[] = [
+  ['', 'My profile', ContactRound],
+  ['', 'Sitemap & robots', Globe, true],
   ['Workspace', 'Dashboard', LayoutDashboard],
   ['', 'Pages', Files],
   ['', 'Blog posts', Newspaper],
@@ -1134,13 +1138,15 @@ function Settings({ view }: any) {
   )
 }
 function SearchPanel() {
-  const { ws, open, manage } = useUI(),
+  const { ws, open, manage, go } = useUI(),
     [slug, S] = useState(''),
     [id, I] = useState('')
   const pages = [...ws.pages, ...ws.projects]
   return (
     <>
       <Title title="Search & SEO" desc="Check page metadata, search settings and permanent redirects.">
+        <button onClick={()=>go('Sitemap & robots')}>Sitemap & robots</button>
+        <button onClick={()=>go('Code snippets')}>Schema</button>
         <a href="/sitemap.xml" target="_blank">
           Sitemap ↗
         </a>
@@ -1552,6 +1558,7 @@ export default function Studio() {
     return true
   }
   function go(name: string, messageId = '') {
+    if(name==='My profile'){if(leave())location.assign('/admin/profile');return}
     if (name === 'Write post') {
       create('post')
       return
@@ -1615,7 +1622,7 @@ export default function Studio() {
       <Sia view={view}/>
     ) : view === 'Security' ? <Security /> : view === 'System & backups' ? (
       <Backups />
-    ) : view === 'Code snippets' ? (
+    ) : view === 'Sitemap & robots' ? <DiscoveryPanel key={ws.settings.version}/> : view === 'Code snippets' ? (
       <Snippets />
     ) : view === 'Inquiries' ? (
       <Mailbox initialId={inquiry} />
@@ -1680,43 +1687,14 @@ export default function Studio() {
                 siamsamin.com
                 <ArrowUpRight />
               </a>
-              <nav>
-                {menu.map(([group, name, Icon]) => (
-                  <div key={name}>
-                    {group && <small>{group}</small>}
-                    <button
-                      title={name}
-                      aria-current={view === name ? 'page' : undefined}
-                      onClick={() => go(name)}
-                    >
-                      <Icon />
-                      <span>{name}</span>
-                      {actions[name] && (
-                        <em>
-                          {
-                            ws.pages.filter(
-                              (r: any) =>
-                                !r.data.archived &&
-                                (name === 'Pages' ? regular(r) : format(r.data) === actions[name]),
-                            ).length
-                          }
-                        </em>
-                      )}
-                      {name === 'Inquiries' &&
-                        !!ws.leads.filter((x: any) => !x.data.read && !x.data.archived).length && (
-                          <em>{ws.leads.filter((x: any) => !x.data.read && !x.data.archived).length}</em>
-                        )}
-                    </button>
-                  </div>
-                ))}
-              </nav>
+              <StudioMenu menu={menu} view={view} go={go} ws={ws}/>
               <div className="account">
                 <a href="/admin/profile" title="My profile">
                   <span className="avatar">
-                    {admin ? <img alt="" src="/siam-samin.webp" /> : ws.user.email.slice(0, 2).toUpperCase()}
+                    {ws.photo ? <img alt="" src={ws.photo} /> : ws.user.email.slice(0, 2).toUpperCase()}
                   </span>
                   <span>
-                    {admin ? 'Siam Samin' : 'My profile'}
+                    {ws.displayName || 'My profile'}
                     <small>{admin ? 'Administrator' : 'Editor'}</small>
                   </span>
                 </a>

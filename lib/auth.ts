@@ -1,7 +1,7 @@
 import {previewKey} from './runtime-key'
 import {randomUUID,randomBytes,scrypt,timingSafeEqual,createHash,createHmac} from 'node:crypto'
 import {audit,checkFactor,factorKey,alertOwner} from './protection'
-import {read} from './sia-state'
+import {read,write} from './sia-state'
 import {sql,db,one,isMySQL} from './db'
 import {requireOK} from './store'
 import {z} from 'zod'
@@ -121,7 +121,7 @@ export async function account(sid?:string){
  (select count(*) from sessions s where s.uid=users.id and s.expires>now()) active_sessions
  from users join sessions on uid=users.id where token=${sha(sid)} and expires>now()`)
  if(!row)return null
- return {email:String(row.email),role:String(row.role),name:String(row.display_name||''),
+ return {photo:String((await read('avatar:'+row.id))?.photo||''),email:String(row.email),role:String(row.role),name:String(row.display_name||''),
   created:row.created_at?new Date(row.created_at).toISOString():null,
   lastLogin:row.last_login_at?new Date(row.last_login_at).toISOString():null,
   changed:row.password_changed_at?new Date(row.password_changed_at).toISOString():null,
@@ -133,11 +133,25 @@ export async function editAccount(r:NextRequest){
  const u=await one(sql`select users.id,role,password from users join sessions on uid=users.id where token=${sid} and expires>now()`)
  requireOK(u,401)
  const body=z.discriminatedUnion('action',[
+  z.strictObject({action:z.literal('photo'),photo:z.string().max(145000).regex(/^(?:data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/]+=*)?$/)}),
   z.strictObject({action:z.literal('name'),name:z.string().trim().min(1).max(80).regex(/^[^\x00-\x1f\x7f]+$/)}),
   z.strictObject({action:z.literal('revoke')}),
   z.strictObject({action:z.literal('password'),current:z.string().min(1).max(200),next:z.string().min(15).max(200).refine(x=>x.trim().length>=15),code:z.string().max(20).optional()})
  ]).parse(await r.json())
- if(body.action==='name'){
+ if(body.action==='photo'){
+  await limit('avatar:'+u.id,20)
+  let photo=''
+  if(body.photo){
+   const sharp=(await import('sharp')).default
+   try{
+    const image=sharp(Buffer.from(body.photo.split(',')[1],'base64'),{limitInputPixels:512*512,failOn:'error'})
+    const meta=await image.metadata()
+    requireOK(['webp','jpeg','png'].includes(meta.format||''))
+    photo='data:image/webp;base64,'+(await image.rotate().resize(192,192).webp({quality:86}).toBuffer()).toString('base64')
+   }catch{requireOK(false,422)}
+  }
+  await write(db,'avatar:'+u.id,{photo})
+ }else if(body.action==='name'){
   await db.execute(sql`update users set display_name=${body.name} where id=${u.id}`)
  }else if(body.action==='revoke'){
   await db.execute(sql`delete from sessions where uid=${u.id} and token<>${sid}`)

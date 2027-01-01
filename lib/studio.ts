@@ -1,3 +1,4 @@
+import {read as readState} from './sia-state'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { db, one, rows, sql, isMySQL, type Tx } from './db'
@@ -7,6 +8,7 @@ import { password } from './auth'
 import { serve } from './render'
 
 export async function workspace(user: Actor) {
+  const profile=await one(sql`select id,display_name from users where email=${user.email}`)
   const admin = user.role === 'ADMIN'
   const records = await rows(
     sql`select id,version,kind,updated,data from records where kind in ('pages','projects','categories','media','site_settings') order by updated desc,id`,
@@ -20,6 +22,8 @@ export async function workspace(user: Actor) {
   const settings = records.find((r) => r.kind === 'site_settings')
   return {
     user,
+    displayName:profile?.display_name||'',
+    photo:profile?(await readState('avatar:'+profile.id))?.photo||'':'',
     pages,
     siaCount:admin?await one(isMySQL()?sql`select count(*) as n from sia_state where k like 'chat:%' and json_unquote(json_extract(data,'$.read'))='false' and json_unquote(json_extract(data,'$.archived'))='false'`:sql`select count(*) as n from sia_state where k like 'chat:%' and data->>'read'='false' and data->>'archived'='false'`).then(r=>Number(r.n)).catch(()=>0):0,
     authors: settings?.data.authors || [],

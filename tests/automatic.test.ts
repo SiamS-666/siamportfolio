@@ -163,7 +163,13 @@ test('shared menu, breadcrumbs, canonical and maintenance mode are consistent',a
  const {serve}=await import('../lib/render')
  const {workspace}=await import('../lib/studio')
  const req=new Request('https://siamsamin.com/')
+ const before=process.env.INDEXABLE
+ process.env.INDEXABLE='false'
+ assert.doesNotMatch(await (await serve(req,'sitemap.xml')).text(),/<loc>/)
+ process.env.INDEXABLE='true'
  const list=await (await serve(req,'sitemap.xml')).text()
+ if(before===undefined)delete process.env.INDEXABLE
+ else process.env.INDEXABLE=before
  assert.match(list,/<loc>https:\/\/siamsamin.com\/about<\/loc>/)
  assert.match(list,/<loc>https:\/\/siamsamin.com\/contact<\/loc>/)
  for(const slug of ['', 'about','services','case-study','case-study/dental-clinic-seo','contact','blog','blog/ai-overviews','answer-engine-optimization-aeo']){

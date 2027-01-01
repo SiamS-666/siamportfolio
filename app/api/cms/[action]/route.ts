@@ -42,7 +42,7 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
   csrf(r)
   if(['login','setup','profile','inquiry','security','sia-chat'].includes(action)){
    requireOK(r.headers.get('content-type')?.split(';')[0]==='application/json',400)
-   r=await bounded(r,action==='sia-chat'?10000:action==='inquiry'?32000:8192)
+   r=await bounded(r,action==='sia-chat'?10000:action==='inquiry'?32000:action==='profile'?150000:8192)
   }
  }
  try{await initialize()}catch{

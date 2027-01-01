@@ -1,3 +1,4 @@
+import {robots,eligibility} from './discovery'
 import {campaignCopy} from './campaign'
 import {conversion} from './conversion'
 import {read as readSia} from './sia-state'
@@ -72,10 +73,12 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   const exp=u.searchParams.get('exp')||''
   if(!(Number(exp)>Date.now())||sign(slug,exp)!==u.searchParams.get('token'))return missingPage()
  }
- if(slug==='robots.txt')return send(process.env.INDEXABLE==='true'?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /preview\nSitemap: '+base+'/sitemap.xml':'User-agent: *\nDisallow: /','text/plain')
+ const live=process.env.INDEXABLE==='true'
+ if(slug==='robots.txt')return send(robots(base,settings.discovery,live),'text/plain')
  if(slug==='sitemap.xml'){
-  const list=await rows(sql`select data from records where kind in ('pages','projects')`)
-  return send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+[...new Set(list.filter(r=>publicRecord(r.data)&&!/\bnoindex\b/i.test(r.data.seo.robots)).map(r=>preferred(base,r.data)).filter(url=>new URL(url).origin===base))].map(url=>'<url><loc>'+esc(url)+'</loc></url>').join('')+'</urlset>','application/xml')
+  const list=live?await rows(sql`select id,data from records where kind in ('pages','projects')`):[]
+  const urls=new Set(list.filter(r=>eligibility(base,r,settings.discovery)==='Included').map(r=>preferred(base,r.data)))
+  return send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+[...urls].sort().map(url=>'<url><loc>'+esc(url)+'</loc></url>').join('\n')+'\n</urlset>','application/xml')
  }
  if(settings.maintenance&&!preview)return maintenancePage()
  const rec=canvas?{...canvas,kind:'pages'}:await one(sql`select * from records where slug=${slug}`)
@@ -216,11 +219,14 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  const seo=d.seo,canonical=preferred(base,d),title=seo.title||d.title
  const trail=breadcrumb($,base,d)
  $('title,link[rel=canonical],meta[name=description],meta[name=robots],meta[property^="og:"],meta[name^="twitter:"],meta[property^="twitter:"],script[type="application/ld+json"]').remove()
- const graph=[blog?.schema,cleanGraph(seo.schema,base,trail),trail,seo.person&&{'@context':'https://schema.org','@type':'Person',name:seo.person,url:canonical},seo.faq.length&&{'@context':'https://schema.org','@type':'FAQPage',mainEntity:seo.faq.map((f:any)=>({'@type':'Question',name:f.question,acceptedAnswer:{'@type':'Answer',text:f.answer}}))},(rec.kind==='projects'||seo.answer)&&{'@context':'https://schema.org','@type':'CreativeWork',name:title,description:seo.answer||d.summary,spatialCoverage:seo.location,url:canonical}].filter(Boolean)
+ const stored=cleanGraph(seo.schema,base,trail)
+ const pageSchema=!blog&&!stored&&rec.kind==='pages'?{'@context':'https://schema.org','@type':d.format==='service'?'Service':'WebPage',url:canonical,name:title,description:seo.description||undefined}:null
+ const graph:any[]=settings.discovery?.schemaOff?.includes(rec.id)?[]:[blog?.schema,stored,pageSchema,trail,seo.person&&{'@context':'https://schema.org','@type':'Person',name:seo.person,url:canonical},seo.faq.length&&{'@context':'https://schema.org','@type':'FAQPage',mainEntity:seo.faq.map((f:any)=>({'@type':'Question',name:f.question,acceptedAnswer:{'@type':'Answer',text:f.answer}}))},(rec.kind==='projects'||seo.answer)&&{'@context':'https://schema.org','@type':'CreativeWork',name:title,description:seo.answer||d.summary,spatialCoverage:seo.location,url:canonical}].filter(Boolean)
  let og=''
  const socialImage=seo.image||(blog&&(d.heroImage||d.cover))||portrait
  if(socialImage){try{og=normalizedUrl(new URL(image(socialImage),base).href,base)}catch{}}
- $('head').append('<title>'+esc(title)+'</title><link rel="canonical" href="'+esc(canonical)+'">'+Object.entries({description:seo.description,robots:preview?'noindex':seo.robots,'og:type':rec.kind==='projects'||d.format==='post'?'article':'website','og:title':title,'og:url':canonical,'og:description':seo.description,'og:image':og,'twitter:card':og?'summary_large_image':'summary','twitter:title':title,'twitter:description':seo.description,'twitter:image':og,'og:site_name':settings.title}).map(([k,v])=>'<meta '+(k.startsWith('og:')?'property':'name')+'="'+k+'" content="'+esc(v)+'">').join('')+'<script type="application/ld+json">'+js(graph)+'</script>')
+ $('head').append('<title>'+esc(title)+'</title><link rel="canonical" href="'+esc(canonical)+'">'+Object.entries({description:seo.description,robots:preview?'noindex':seo.robots,'og:type':rec.kind==='projects'||d.format==='post'?'article':'website','og:title':title,'og:url':canonical,'og:description':seo.description,'og:image':og,'twitter:card':og?'summary_large_image':'summary','twitter:title':title,'twitter:description':seo.description,'twitter:image':og,'og:site_name':settings.title}).map(([k,v])=>'<meta '+(k.startsWith('og:')?'property':'name')+'="'+k+'" content="'+esc(v)+'">').join(''))
+ if(graph.length)$('head').append('<script type="application/ld+json">'+js(graph)+'</script>')
  if(settings.favicon){$('link[rel=icon]').remove();$('head').append('<link rel="icon" href="'+esc(image(settings.favicon))+'">')}
  if(settings.analytics&&!preview&&process.env.INDEXABLE==='true')$('head').append('<script async src="https://www.googletagmanager.com/gtag/js?id='+settings.analytics+'"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config",'+js(settings.analytics)+')</script>')
  $('head').append('<style>.cms,body>main:not(#main){max-width:1200px;margin:auto;padding:4vw;font:18px/1.6 system-ui}.cms img{max-width:100%}.dark{background:#102f3e;color:white}.light{background:white;color:#102f3e}'+(d.template==='index.html'?'main>section.accent, .cms.accent':'.accent')+'{background:#d6f77c}.cms a{color:inherit;text-decoration:underline}.cmsSend{padding:12px 18px;background:#007963;color:white;border-radius:20px}</style>')

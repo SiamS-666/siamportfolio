@@ -1,3 +1,4 @@
+import {SchemaPanel} from './DiscoveryPanel'
 import { useState, useEffect } from 'react'
 import { ArchiveRestore, CodeXml, Download, HardDrive, Trash2, CalendarClock, FileCode2 } from 'lucide-react'
 import { useUI, api, Text, Select, Check } from './widgets'
@@ -180,6 +181,7 @@ export function Snippets() {
           </button>
         )}
       </div>
+      {!d && <SchemaPanel add={path=>edit({id:crypto.randomUUID(),title:"",location:"Head",type:"JSON-LD",enabled:false,code:"",path})}/>}
       {d ? (
         <section className="pad">
           <Text label="Snippet name" maxLength={300} {...field('title')} />
