@@ -55,30 +55,3 @@ export function DiscoveryPanel(){
  </div></>
 }
 
-export function SchemaPanel({add}:{add:(path:string)=>void}){
- const {ws,mutate,run,busy,open}=useUI()
- const r=ws.settings,config:Discovery=r.data.discovery||{}
- const pages=[...ws.pages,...ws.projects].filter(p=>!p.data.trashed).sort((a,b)=>a.data.slug.localeCompare(b.data.slug))
- const [id,I]=useState('')
- const page=pages.find(p=>p.id===id)||pages[0]
- if(!page)return null
- const off=config.schemaOff||[],active=!off.includes(page.id)
- const toggle=()=>run(async()=>{
-   if(!confirm((active?'Disable':'Restore')+' automatic schema on /'+page.data.slug+'? Custom snippets stay independent.'))return
-   const schemaOff=active?[...off,page.id]:off.filter(x=>x!==page.id)
-   await mutate([{id:r.id,kind:r.kind,version:r.version,data:{...r.data,discovery:{...config,schemaOff}}}])
- })
- return <section className="pad schema-tools">
-  <h2>Structured data</h2>
-  <p>Keep automatic schema for standard pages, articles and breadcrumbs. Add JSON-LD for other visible content. Disable automatic schema here only when replacing it.</p>
-  <select aria-label="Schema page" value={page.id} onChange={e=>I(e.target.value)}>
-   {pages.map(p=><option key={p.id} value={p.id}>/{p.data.slug} · {p.data.title}</option>)}
-  </select>
-  <div className="line">
-   <Check label="Automatic schema" v={active} set={()=>!busy&&toggle()}/>
-   <button onClick={()=>add('/'+page.data.slug)}>Add JSON-LD</button>
-   {page.kind==='pages'&&<button onClick={()=>open(page)}>Edit page schema</button>}
-   <a target="_blank" rel="noopener" href={'https://search.google.com/test/rich-results?url='+encodeURIComponent(new URL(r.data.domain).origin+'/'+page.data.slug)}>Test live URL ↗</a>
-  </div>
- </section>
-}

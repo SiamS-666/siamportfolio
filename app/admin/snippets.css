@@ -1,0 +1,156 @@
+.snip .sn-tabs,
+.snip .sn-identity,
+.snip .sn-row,
+.snip .sn-report .line a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.snip .sn-tabs {
+  padding: 0 17px;
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
+}
+.snip .sn-tabs button {
+  background: none;
+  color: var(--dim);
+  white-space: nowrap;
+  border: 0;
+  border-radius: 0;
+  padding: 16px 8px;
+  border-bottom: 2px solid transparent;
+  box-shadow: none;
+}
+.snip .sn-tabs [aria-pressed='true'] {
+  color: var(--brand);
+  border-color: currentColor;
+}
+.snip .sn-body {
+  padding: 22px 24px 0;
+}
+.snip .sn-identity {
+  background: var(--mist);
+  padding: 16px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  color: var(--brand);
+}
+.snip .sn-identity button {
+  margin-left: auto;
+}
+.snip .sn-identity small,
+.snip .sn-row small {
+  display: block;
+  color: var(--dim);
+}
+.snip .line {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.snip .line select {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.snip .sn-report {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 18px 0 24px;
+  padding: 16px 18px;
+}
+.snip .sn-report .line a {
+  font-size: 13px;
+  gap: 5px;
+  color: var(--brand);
+  padding: 7px;
+}
+.snip .sn-report svg {
+  width: 15px;
+  height: 15px;
+}
+.snip .sn-row {
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.snip .sn-row:hover {
+  background: var(--bg);
+}
+.snip .sn-row > div:nth-child(2) {
+  flex: 1;
+  min-width: 140px;
+  overflow-wrap: anywhere;
+}
+.snip .sn-row > span {
+  background: var(--bg);
+  color: var(--dim);
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 20px;
+}
+.snip .sn-row .sn-on,
+.snip .sn-symbol {
+  background: var(--mist);
+  color: var(--brand);
+}
+.snip .sn-symbol {
+  padding: 10px;
+  display: grid;
+  border-radius: 9px;
+}
+.snip .sn-empty {
+  padding: 0 24px 20px;
+  color: var(--dim);
+}
+.snip .sn-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+  gap: 0 16px;
+}
+.snip pre,
+.snip .sn-code textarea {
+  font:
+    13px/1.65 ui-monospace,
+    monospace;
+  background: #102e2b;
+  color: #dcfff2;
+  padding: 18px;
+  border-radius: 10px;
+  overflow: auto;
+  max-height: 460px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.snip details {
+  padding: 12px 0;
+}
+.snip summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.snip [role='alert'],
+.snip button[title='Delete snippet'] {
+  color: #b54739;
+}
+@media (max-width: 600px) {
+  .snip .sn-body,
+  .snip .sn-row {
+    padding: 13px;
+  }
+  .snip .sn-identity {
+    flex-wrap: wrap;
+  }
+  .snip .sn-identity button {
+    margin: 0;
+  }
+  .snip .sn-tabs {
+    padding: 0 8px;
+  }
+  .snip .sn-body .line select {
+    width: 100%;
+  }
+  .snip .sn-symbol {
+    display: none;
+  }
+}

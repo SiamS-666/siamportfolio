@@ -1,3 +1,4 @@
+import {serve} from '../../../../lib/render'
 import {security,dailyBackup} from '../../../../lib/security'
 import {owner} from '../../../../lib/protection'
 import {restoreChats} from '../../../../lib/sia-state'
@@ -124,6 +125,13 @@ async function run(r:NextRequest,ctx:{params:Promise<{action:string}>}){
    return ok(await rows(sql`select *,count(*) over()::int as total,(select count(*) from media_usage where asset_id=r.id)::int as uses from records r where kind=${k} and data->>'title' ilike ${'%'+(q.get('q')||'').slice(0,100)+'%'} and (${parent}='' or data->>'page'=${parent}) and (${filter}='' or data->>'status'=${filter} or (${filter}='archived' and data->>'archived'='true') or (${filter}='unread' and data->>'read'='false')) order by (data->>'order')::int,id limit 50 offset ${(page-1)*50}`))
   }
   requireOK(admin,403)
+  if(action==='schema-output'){
+   const row=await one(sql`select slug from records where id=${z.uuid().parse(q.get('id'))} and kind in ('pages','projects')`)
+   requireOK(row,404)
+   const response=await serve(r,row.slug,undefined,true)
+   if(!response.headers.get('content-type')?.includes('application/json'))return ok({unavailable:true})
+   return ok(await response.json())
+  }
   if(action==='backups')return ok(await backups())
   if(action==='download'){
    const id=z.uuid().parse(q.get('id'))

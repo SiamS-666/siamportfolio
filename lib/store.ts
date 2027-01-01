@@ -1,3 +1,4 @@
+import {checkJSON} from './structured'
 import {db,isMySQL,one,rows,sql,json,type Tx} from './db'
 import {allowed,schemas,kind,type Kind} from './model'
 import {randomUUID} from 'node:crypto'
@@ -29,6 +30,13 @@ export async function change(t:Tx,a:Actor,input:unknown,internal=false,snapshot?
   m.data={...old.data,archived:m.archive}
  }
  const d:any=m.remove?old.data:schemas[k].parse(m.data)
+ if(k==='site_settings'&&!internal&&!m.restore){
+  for(const snippet of d.snippets||[]){
+   if(snippet.type!=='JSON-LD'||!snippet.enabled)continue
+   const prior=old?.data.snippets?.find((v:any)=>v.id===snippet.id)
+   if(!prior?.enabled||prior.code!==snippet.code||prior.type!==snippet.type||prior.replace!==snippet.replace)requireOK(!checkJSON(snippet.code))
+  }
+ }
  if(k==='pages'&&d.trashed)requireOK(d.archived,409)
  if(k==='pages' && old?.data.slug==='')requireOK(!m.remove && !d.archived && d.slug==='' && d.status==='PUBLISHED' && !d.publishAt,409)
  if(k==='media'&&(m.remove||d.archived))requireOK(!await one(sql`select 1 from media_usage where asset_id=${id} limit 1`,t),409)

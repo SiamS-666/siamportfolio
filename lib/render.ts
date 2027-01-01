@@ -1,3 +1,4 @@
+import {structured,nodes,conflict} from './structured'
 import {robots,eligibility} from './discovery'
 import {campaignCopy} from './campaign'
 import {conversion} from './conversion'
@@ -5,7 +6,7 @@ import {read as readSia} from './sia-state'
 import {createHash} from 'node:crypto'
 import {optimizePublicPage} from './performance'
 import {sharedChrome} from './site-chrome'
-import {preferred,breadcrumb,cleanGraph,normalizedUrl} from './site-seo'
+import {preferred,breadcrumb,normalizedUrl} from './site-seo'
 import {maintenancePage} from './maintenance-page'
 import {servicesMenu} from './services-menu'
 import {journal,outline,blockVisual} from './journal'
@@ -33,7 +34,7 @@ function custom(b:any,projects:any[]){
  return b.type==='faq'?'<details><summary>'+esc(i.title)+'</summary>'+body+'</details>':'<article><h3>'+esc(i.title)+'</h3>'+body+'</article>'
  }).join('')+'</div>'+blockVisual(b)+sanitize(b.html,{allowedTags:['p','h2','h3','ul','ol','li','strong','em','a','br','blockquote'],allowedAttributes:{a:['href']},allowedSchemes:['https','http','mailto']})+'</section>'
 }
-export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,blocks:any[]}){
+export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,blocks:any[]},inspect=false){
  const u=new URL(req.url)
  if(slug.startsWith('static/')){
   const n=slug.slice(7),mime:any={'.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.webp':'image/webp','.png':'image/png'}
@@ -219,9 +220,13 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  const seo=d.seo,canonical=preferred(base,d),title=seo.title||d.title
  const trail=breadcrumb($,base,d)
  $('title,link[rel=canonical],meta[name=description],meta[name=robots],meta[property^="og:"],meta[name^="twitter:"],meta[property^="twitter:"],script[type="application/ld+json"]').remove()
- const stored=cleanGraph(seo.schema,base,trail)
- const pageSchema=!blog&&!stored&&rec.kind==='pages'?{'@context':'https://schema.org','@type':d.format==='service'?'Service':'WebPage',url:canonical,name:title,description:seo.description||undefined}:null
- const graph:any[]=settings.discovery?.schemaOff?.includes(rec.id)?[]:[blog?.schema,stored,pageSchema,trail,seo.person&&{'@context':'https://schema.org','@type':'Person',name:seo.person,url:canonical},seo.faq.length&&{'@context':'https://schema.org','@type':'FAQPage',mainEntity:seo.faq.map((f:any)=>({'@type':'Question',name:f.question,acceptedAnswer:{'@type':'Answer',text:f.answer}}))},(rec.kind==='projects'||seo.answer)&&{'@context':'https://schema.org','@type':'CreativeWork',name:title,description:seo.answer||d.summary,spatialCoverage:seo.location,url:canonical}].filter(Boolean)
+ const automatic=structured(settings,rec,trail,blog?.schema)
+ const scoped=(canvas||preview?[]:settings.snippets||[]).filter((s:any)=>s.enabled&&(!s.path||s.path==='/'+slug))
+ const replacement=scoped.find((s:any)=>s.type==='JSON-LD'&&s.replace&&s.path)
+ const graph=settings.discovery?.schemaOff?.includes(rec.id)||replacement?[]:automatic
+ const skipped:string[]=[]
+ const used=nodes(graph)
+ if(replacement)used.push(...nodes(JSON.parse(replacement.code)))
  let og=''
  const socialImage=seo.image||(blog&&(d.heroImage||d.cover))||portrait
  if(socialImage){try{og=normalizedUrl(new URL(image(socialImage),base).href,base)}catch{}}
@@ -259,8 +264,12 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  }
  if(!canvas&&!preview){
   const parts={Head:'',Body:'',Footer:''}
-  for(const s of settings.snippets||[]){
-   if(!s.enabled||(s.path&&s.path!=='/'+slug))continue
+  for(const s of scoped){
+   if(s.type==='JSON-LD'&&s!==replacement){
+    const extra=nodes(JSON.parse(s.code))
+    if(s.replace||conflict(used,extra)){skipped.push(s.title);continue}
+    used.push(...extra)
+   }
    const code=s.type==='JSON-LD'?'<script type="application/ld+json">'+js(JSON.parse(s.code))+'</script>':
     s.type==='CSS'?'<style>'+s.code+'</style>':s.type==='JavaScript'?'<script>'+s.code+'</script>':s.code
    parts[s.location as keyof typeof parts]+=code+'\n'
@@ -269,6 +278,13 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   if(parts.Body)$('body').prepend(parts.Body)
   if(parts.Footer)$('body').append(parts.Footer)
   if(sia&&sia.mode!=="off")$("body").append($("<script></script>").attr({src:"/static/sia.js?v=4",defer:"","data-sia":JSON.stringify(sia)}))
+ }
+ if(inspect){
+  const output:any[]=[]
+  $('script[type="application/ld+json"]').each((_,el)=>{
+   try{output.push(JSON.parse(campaignCopy($(el).html()||'')))}catch{skipped.push('Invalid embedded JSON-LD')}
+  })
+  return Response.json({automatic:JSON.parse(campaignCopy(JSON.stringify(automatic))),output,skipped})
  }
  const html=$.html()
  return send(['','about','case-study','case-study/meta-ads-roi'].includes(slug)?campaignCopy(html):html,undefined,preview)

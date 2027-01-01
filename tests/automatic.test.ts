@@ -197,6 +197,21 @@ test('shared menu, breadcrumbs, canonical and maintenance mode are consistent',a
   assert.match($('meta[property="og:image"]').attr('content')||'',/^https:\/\/siamsamin.com\/(static|media)\//)
   assert.equal($('nav[aria-label="Breadcrumb"]').length,slug?1:0,slug)
   const graph=JSON.parse($('script[type="application/ld+json"]').html()||'[]')
+  const entities=graph.flatMap((n:any)=>n['@graph']||[n])
+  const entity=(type:string)=>entities.find((n:any)=>n['@type']===type)
+  const ids=entities.map((n:any)=>n['@id']).filter(Boolean)
+  assert.equal(new Set(ids).size,ids.length,slug)
+  if(!slug){
+   assert.equal(entity('WebPage').mainEntity['@id'],entity('Person')['@id'])
+   assert.equal(entity('WebSite').publisher['@id'],entity('Person')['@id'])
+   assert.equal(entity('Person').worksFor.name,'Averpeak')
+   assert.ok(!entity('Organization'))
+  }
+  if(slug==='about')assert.equal(entity('ProfilePage').mainEntity['@id'],entity('Person')['@id'])
+  if(slug==='contact')assert.ok(entity('ContactPage'))
+  if(slug==='blog/ai-overviews'){assert.equal(entity('BlogPosting').author['@id'],entity('Person')['@id']);assert.equal(entity('Person').url,'https://siamsamin.com/about')}
+  if(slug==='case-study/dental-clinic-seo')assert.equal(entity('Article').author['@id'],entity('Person')['@id'])
+  if(slug==='answer-engine-optimization-aeo')assert.equal(entity('Service').provider['@id'],entity('Person')['@id'])
   const items=graph.flatMap((n:any)=>n['@graph']||[n]).filter((n:any)=>n['@type']==='BreadcrumbList')
   assert.equal(items.length,slug?1:0,slug)
   if(slug){
@@ -259,7 +274,7 @@ test('Site backups, scoped snippets, page Trash and inquiry attribution',async()
  const user={role:'ADMIN',email:'owner@example.org',ip:'local'}
  const req=new Request('https://siamsamin.com/')
  const setting=await one(sql`select * from records where kind='site_settings'`)
- const snippet={id:crypto.randomUUID(),title:'Test schema',path:'/about',type:'JSON-LD',location:'Head',code:'{"name":"Scoped example"}',enabled:true}
+ const snippet={id:crypto.randomUUID(),title:'Test schema',path:'/about',type:'JSON-LD',location:'Head',code:'{"@context":"https://schema.org","@type":"Thing","name":"Scoped example"}',enabled:true}
  await save(user,{kind:'site_settings',id:setting.id,version:setting.version,data:{...setting.data,snippets:[snippet]}})
  assert.match(await (await serve(req,'about')).text(),/Scoped example/)
  const html=await (await serve(req,'')).text()
@@ -281,4 +296,28 @@ test('Site backups, scoped snippets, page Trash and inquiry attribution',async()
  assert.equal(source.records.length,snap.count)
  for(const b of await backups())await removeBackup(b.id)
  assert.equal((await backups()).length,0)
+})
+
+test('schema output, scoped replacement, duplicate suppression and fallback',async()=>{
+ const {serve}=await import('../lib/render')
+ const {save}=await import('../lib/store')
+ const {checkJSON,nodes}=await import('../lib/structured')
+ const req=new Request('https://siamsamin.com/')
+ const read=async(slug:string)=>await (await serve(req,slug,undefined,true)).json()
+ const setting=await one(sql`select * from records where kind='site_settings'`)
+ const change=async(snippets:any[])=>{
+  const {version}=await one(sql`select version from records where id=${setting.id}`)
+  await save({role:'ADMIN',email:'owner@example.org',ip:'local'},{kind:'site_settings',id:setting.id,version,data:{...setting.data,snippets}})
+ }
+ const home=await read('')
+ assert.equal(checkJSON(JSON.stringify(home.automatic)), '')
+ assert.ok(checkJSON('{"@type":"Person"}'))
+ const item={id:crypto.randomUUID(),title:'Duplicate',path:'/',type:'JSON-LD',location:'Head',code:JSON.stringify(home.automatic[0]),enabled:true}
+ await change([item])
+ assert.deepEqual((await read('')).skipped,['Duplicate'])
+ await change([{...item,replace:true,code:JSON.stringify({'@context':'https://schema.org','@type':'WebPage',name:'New home'})}])
+ assert.equal(nodes((await read('')).output)[0].name,'New home')
+ assert.ok(nodes((await read('about')).output).some(x=>x['@type']==='ProfilePage'))
+ await change([])
+ assert.deepEqual((await read('')).output,home.output)
 })

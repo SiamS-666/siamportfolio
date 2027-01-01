@@ -25,11 +25,13 @@ export const schemas={
  media:z.strictObject({...common,key:z.string().regex(/^[a-f0-9-]+\.(webp|pdf|mp4)$/),size:z.number().int().positive(),width:z.number().int().positive(),height:z.number().int().positive(),alt:str,x:z.number().min(0).max(1),y:z.number().min(0).max(1),mime:z.enum(['image/webp','application/pdf','video/mp4']),createdAt:str}),
  inquiries:z.strictObject({...common,receivedAt:str.optional(),followUp:str.optional(),stage:z.enum(['New','Contacted','Qualified','Won','Closed']).optional(),notes:str.optional(),email:z.union([z.email(),z.literal('')]),message:str,read:z.boolean(),details:z.record(z.string(),str)}).refine(v=>!!v.email||/^\+[1-9]\d{7,14}$/.test(v.details.whatsapp||''),'Provide an email or WhatsApp number'),
  site_settings:z.strictObject({...common,
+ identity:z.strictObject({name:title,jobTitle:title,description:str,image:z.httpUrl(),email:z.email(),country:str,company:str,companyUrl:z.union([z.literal(''),z.httpUrl()]),sameAs:z.array(z.httpUrl()).max(40),knowsAbout:z.array(title).max(60),knowsLanguage:z.array(title).max(30)}).optional(),
  discovery:z.strictObject({
   excluded:z.array(id).max(5000).optional(),schemaOff:z.array(id).max(5000).optional(),
   rules:z.array(z.string().max(200).regex(/^\/[a-zA-Z0-9_-][a-zA-Z0-9._/-]*$/).refine(p=>!/^\/(?:static|media|_next|sitemap\.xml|robots\.txt)(?:\/|$)/.test(p))).max(100).optional()
  }).optional(),
- snippets:z.array(z.strictObject({id,title,location:z.enum(['Head','Body','Footer']),type:z.enum(['JSON-LD','HTML','CSS','JavaScript']),path:z.string().max(201).regex(/^(?:\/[a-z0-9/-]*)?$/),code:z.string().trim().min(1).max(30000),enabled:z.boolean()}).refine(s=>{
+ snippets:z.array(z.strictObject({id,title,replace:z.boolean().optional(),location:z.enum(['Head','Body','Footer']),type:z.enum(['JSON-LD','HTML','CSS','JavaScript']),path:z.string().max(201).regex(/^(?:\/[a-z0-9/-]*)?$/),code:z.string().trim().min(1).max(30000),enabled:z.boolean()}).refine(s=>{
+  if(s.replace&&(s.type!=='JSON-LD'||!s.path))return false
   if(s.type!=='JSON-LD')return true
   try{const v=JSON.parse(s.code);return v&&typeof v==='object'}catch{return false}
  })).max(50).optional(),
