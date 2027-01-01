@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 const shell=load(readFileSync('templates/journal/layout.html','utf8'))
 const header=shell('header.header').first()
 const footer=shell('footer.footer').first()
-const arrow='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>'
+export const arrow='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>'
 header.addClass('site-header')
 footer.addClass('site-footer')
 shell('.brand-name .accent').removeClass('accent').addClass('brand-dot')

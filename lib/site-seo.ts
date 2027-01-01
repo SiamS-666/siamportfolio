@@ -1,6 +1,6 @@
 import type { CheerioAPI } from 'cheerio'
 const escape=(v:string)=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const short:Record<string,string>={services:'Services','case-study':'Case studies',blog:'Blog',about:'About',contact:'Contact','answer-engine-optimization-aeo':'Answer engine optimization (AEO)'}
+const short:Record<string,string>={services:'Services','services/technical-seo':'Technical SEO','case-study':'Case studies',blog:'Blog',about:'About',contact:'Contact','answer-engine-optimization-aeo':'Answer engine optimization (AEO)'}
 
 export function normalizedUrl(value:string,base:string){
  try{

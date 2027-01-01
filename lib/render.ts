@@ -5,7 +5,7 @@ import {conversion} from './conversion'
 import {read as readSia} from './sia-state'
 import {createHash} from 'node:crypto'
 import {optimizePublicPage} from './performance'
-import {sharedChrome} from './site-chrome'
+import {sharedChrome,arrow} from './site-chrome'
 import {preferred,breadcrumb,normalizedUrl} from './site-seo'
 import {maintenancePage} from './maintenance-page'
 import {servicesMenu} from './services-menu'
@@ -123,7 +123,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  if(d.template==='index.html'){
   // Bind saved fields before altering the layout. The CMS identifies them by position.
   $('#brandInput').removeAttr('value').attr('placeholder','Your business name')
-  const targets=['/services#geo','/answer-engine-optimization-aeo','/services#technical','/services#local','/services#content','/services#strategy']
+  const targets=['/services#geo','/answer-engine-optimization-aeo','/services/technical-seo','/services#local','/services#content','/services#strategy']
   $('#services a.service').each((i,n)=>{
    const a=$(n),target=targets[Number(a.attr('id')?.match(/^system(\d+)$/)?.[1]??i)]
    if(target&&a.attr('href')==='#inquiry')a.removeAttr('data-project').attr('href',target)
@@ -264,6 +264,13 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  </style>`)
  $('#brief #focus').append('<option>Help me decide</option>')
  conversion($)
+ if(d.template==='services/technical-seo/index.html'){
+  $('.te-intro .arrow').html(arrow)
+  $('.ss-next .ss-eyebrow').text('10 // Start with one page')
+  $('.ss-next h2').html('Which page should be<br><em>doing better?</em>')
+  $('.ss-next p').text('Send me the link and tell me what changed. I’ll suggest the first thing worth checking.')
+  $('.ss-next .ss-links a').first().html('Request a free first look <b aria-hidden="true">'+arrow+'</b>')
+ }
  if(!canvas)optimizePublicPage($)
  if(canvas){
   $('script,iframe,object,embed,base,meta[http-equiv],.intro').remove()

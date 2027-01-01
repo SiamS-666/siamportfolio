@@ -24,7 +24,7 @@ const groups = [
 const arrow = '<span aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></span>'
 const markup = '<div class="service-groups">' + groups.map(({title,links}) =>
   `<div role="group" aria-label="${title}"><p class="micro">${title}</p>${links.map(([key,label,hint,path]) =>
-    `<a class="service-choice" href="${key==='aeo'?'/answer-engine-optimization-aeo':'/services#'+key}">
+    `<a class="service-choice" href="${key==='aeo'?'/answer-engine-optimization-aeo':key==='technical'?'/services/technical-seo':'/services#'+key}">
       <i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg></i>
       <span>${label}<small>${hint}</small></span></a>`
   ).join('')}</div>`

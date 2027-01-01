@@ -7,7 +7,7 @@ import {provisionDatabase} from './provision'
 import {readFileSync as read,readdirSync} from 'node:fs'
 import {randomUUID,randomBytes} from 'node:crypto'
 import {db,isMySQL,one,sql,json,type Tx} from './db'
-import {requireOK} from './store'
+import {change,requireOK} from './store'
 import {password} from './auth'
 import {blank,portrait,schemas} from './model'
 import {upload} from './media'
@@ -35,6 +35,7 @@ async function firstImport(tx:Tx){
  const files=readdirSync('templates',{recursive:true,encoding:'utf8'}).map(x=>x.replaceAll('\\','/')).filter(x=>x==='index.html'||x.endsWith('/index.html'))
  requireOK(files.includes('index.html'))
  for(const file of files){
+  if(file===technicalSlug+'/index.html')continue // Imported once for both new and existing sites below.
   const {data,sections}=template(file)
   const page=randomUUID()
   imported.push({id:page,kind:'pages',data:schemas.pages.parse({...data,status:'PUBLISHED'})})
@@ -64,6 +65,21 @@ async function migrateMySQL(){
  for(const ddl of statements)await db.execute(sql.raw(ddl+' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin'))
  await db.execute(sql`insert into studio_migrations(version) values('mysql-001') on duplicate key update version='mysql-001'`)
 }
+const technicalSlug='services/technical-seo'
+async function publishTechnicalSEO(tx:Tx){
+ const version='service-technical-seo-v1'
+ requireOK(await one(sql`select id from studio_state where id=true for update`,tx))
+ if(await one(sql`select version from studio_migrations where version=${version}`,tx))return
+ // Respect previous edits, deleted pages and redirects on subsequent deployments.
+ if(!await one(sql`select id from records where slug=${technicalSlug}`,tx)
+    && !await one(sql`select target from redirects where slug=${technicalSlug}`,tx)){
+  const {data,sections}=template(technicalSlug+'/index.html')
+  const actor={role:'ADMIN',email:'service-setup',ip:'local'}
+  const page=await change(tx,actor,{kind:'pages',data:{...data,title:'Technical SEO services in Bangladesh',format:'service',status:'PUBLISHED'}},true)
+  for(const block of sections)await change(tx,actor,{kind:'sections',data:{...block,page:page.id}},true)
+ }
+ await tx.execute(sql`insert into studio_migrations(version) values(${version})`)
+}
 async function prepare(){
  if(isMySQL())await migrateMySQL()
  else await provisionDatabase()
@@ -83,6 +99,7 @@ async function prepare(){
  usePreviewKey(key)
  await prepareSia().catch(()=>console.error("Sia storage unavailable. Check database permissions."))
  await db.transaction(async t=>{await one(sql`select id from studio_state where id=true for update`,t);await editorialDefaults(t)}).catch(()=>console.error("Editorial defaults rolled back"))
+ await db.transaction(publishTechnicalSEO).catch(()=>console.error('Technical SEO page import rolled back'))
  // Isolate the optional demo import so an asset failure cannot take the portfolio offline.
  try {
   await db.transaction(async tx=>{

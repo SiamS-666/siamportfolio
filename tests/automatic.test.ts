@@ -20,7 +20,7 @@ test('automatic first boot is idempotent and preserves edits, media and the prev
  await Promise.all([initialize(),initialize(),initialize()])
  assert.equal((await setupStatus()).mode,'setup')
  assert.equal((await one(sql`select count(*)::int as n from users`)).n,0)
- assert.equal((await one(sql`select count(*)::int as n from records where kind='pages'`)).n,18)
+ assert.equal((await one(sql`select count(*)::int as n from records where kind='pages'`)).n,19)
  const key=sign('case-study','123')
  await db.execute(sql`update records set data=jsonb_set(data,'{title}','"Owner edit"'::jsonb) where slug=''`)
  const restart=globalThis as typeof globalThis & {studioReady?:Promise<void>,studioPreviewKey?:string}
@@ -29,7 +29,7 @@ test('automatic first boot is idempotent and preserves edits, media and the prev
  await initialize()
  assert.equal(key,sign('case-study','123'))
  assert.equal((await one(sql`select data from records where slug=''`)).data.title,'Owner edit')
- assert.equal((await one(sql`select count(*)::int as n from studio_migrations`)).n,8)
+ assert.equal((await one(sql`select count(*)::int as n from studio_migrations`)).n,9)
  assert.equal((await one(sql`select count(*)::int as n from studio_files`)).n,8)
  const {data}=await one(sql`select data from records where kind='media' and id='ad3b6762-cc27-4dcd-a803-e80d66b43495'`)
  assert.deepEqual(Buffer.from(await readAsset(data.key)),readFileSync('templates/siam-samin.webp'))
@@ -102,7 +102,7 @@ test('homepage strips follow the hero and section links open the archives',async
  assert.match(metrics.last().text(),/Meta Ads ROAS/)
  assert.equal($('#brandInput').attr('value'),undefined)
  assert.equal($('#focus option').last().text(),'Help me decide')
- assert.deepEqual($('#services a.service').toArray().map(n=>$(n).attr('href')),['/services#geo','/answer-engine-optimization-aeo','/services#technical','/services#local','/services#content','/services#strategy'])
+ assert.deepEqual($('#services a.service').toArray().map(n=>$(n).attr('href')),['/services#geo','/answer-engine-optimization-aeo','/services/technical-seo','/services#local','/services#content','/services#strategy'])
  for(const path of ['about','case-study','case-study/meta-ads-roi']){
   const html=await (await serve(req,path)).text()
   assert.doesNotMatch(html,/return on investment|net profit|(?<!-)\bROI\b/i)
@@ -172,7 +172,7 @@ test('shared menu, breadcrumbs, canonical and maintenance mode are consistent',a
  else process.env.INDEXABLE=before
  assert.match(list,/<loc>https:\/\/siamsamin.com\/about<\/loc>/)
  assert.match(list,/<loc>https:\/\/siamsamin.com\/contact<\/loc>/)
- for(const slug of ['', 'about','services','case-study','case-study/dental-clinic-seo','contact','blog','blog/ai-overviews','answer-engine-optimization-aeo']){
+ for(const slug of ['', 'about','services','case-study','case-study/dental-clinic-seo','contact','blog','blog/ai-overviews','answer-engine-optimization-aeo','services/technical-seo']){
   const res=await serve(req,slug)
   assert.equal(res.status,200,slug)
   const $=load(await res.text())
@@ -215,7 +215,18 @@ test('shared menu, breadcrumbs, canonical and maintenance mode are consistent',a
    assert.equal(entity('Article').image,'https://siamsamin.com/static/case-study/assets/work.png')
    assert.equal((await serve(req,'static/case-study/assets/work.png')).status,200)
   }
-  if(slug==='answer-engine-optimization-aeo')assert.equal(entity('Service').provider['@id'],entity('Person')['@id'])
+  assert.equal($('#servicesMenu a[href="/services/technical-seo"]').length,1)
+  if(slug==='services/technical-seo'){
+   assert.ok(list.includes('<loc>https://siamsamin.com/services/technical-seo</loc>'))
+   assert.equal($('main h1').text(),'Technical SEO services in Bangladesh.')
+   assert.equal($('main section').length,9)
+   assert.equal($('#example details').length,5)
+   assert.equal($('.te-faq details').length,6)
+   assert.equal($('.te-intro .btn').attr('href'),'/contact?intent=audit#brief')
+   assert.doesNotMatch($('meta[name=robots]').attr('content')||'',/noindex/)
+   assert.equal((await serve(req,'static/services/technical-seo/technical.css')).status,200)
+  }
+  if(slug==='answer-engine-optimization-aeo'||slug==='services/technical-seo')assert.equal(entity('Service').provider['@id'],entity('Person')['@id'])
   const items=graph.flatMap((n:any)=>n['@graph']||[n]).filter((n:any)=>n['@type']==='BreadcrumbList')
   assert.equal(items.length,slug?1:0,slug)
   if(slug){
