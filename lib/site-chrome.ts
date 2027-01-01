@@ -42,5 +42,5 @@ export function sharedChrome($:CheerioAPI,slug:string,customPage=false){
   if(!$('#cursor').length)$('body').prepend('<div id="cursor" class="cursor-ring" aria-hidden="true"></div>')
   $('body').append('<script src="/static/journal/navigation.js"></script>')
  }
- $('head').append('<link rel="stylesheet" href="/static/shared-chrome.css?v=20261229-crumbs3">')
+ $('head').append('<link rel="stylesheet" href="/static/shared-chrome.css?v=20270101-nav4">')
 }

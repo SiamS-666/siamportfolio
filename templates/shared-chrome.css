@@ -180,7 +180,7 @@
 .site-crumbs [aria-current=page]{min-width:0;color:var(--ink);font-weight:700;overflow-wrap:anywhere}
 .site-crumbs svg{flex:none;color:var(--accent);width:14px;height:14px}
 @media(min-width:1001px) and (max-width:1130px){.site-header .nav{gap:8px}.site-header .navlink,.site-header .navdrop{padding:10px}.site-header .navlinks{gap:0}}
-@media(min-width:1001px){.site-header #aboutMenu.drop{left:auto;right:-12px}}
+@media(min-width:1001px){.site-header :is(#aboutMenu,#workMenu,#blogMenu).drop{left:50%;right:auto;translate:-50% 0}}
 @media(max-width:1000px){.site-header.header{height:78px;padding-top:10px}.site-header .nav{gap:8px}.site-header .navlinks{margin:0;gap:3px}.site-header .nav .drop{position:static;width:100%;max-height:none;overflow:visible;box-shadow:none;margin:7px auto;padding:8px}.site-header .navlink,.site-header .navdrop{font-size:15px}.site-header .palette{margin-left:auto}.site-header .menu-social{justify-content:flex-start;gap:9px}}
 @media(max-width:700px){.site-header .nav{gap:7px}.site-header .nav>.btn{display:none}.site-footer .foot-grid{gap:25px 16px}.site-footer .footer-name{padding:25px 0}.site-crumbs{font-size:12px;margin-bottom:20px}}
 @media(max-width:480px){.site-header.header{height:70px}.site-header .nav{gap:5px}.site-footer.footer{padding-top:43px}}

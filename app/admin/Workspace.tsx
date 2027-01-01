@@ -154,7 +154,7 @@ export function Inbox({ initialId = '' }: any) {
           onClick={() =>
             run(async () =>
               download(
-                (await api('export')).records.filter((r: any) => r.kind === 'inquiries'),
+                (await api('export')).records.filter((r: any) => r.kind === 'inquiries' && !r.data.details?.conversation),
                 'siam-inquiries',
               ),
             )

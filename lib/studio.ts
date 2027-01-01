@@ -36,7 +36,7 @@ export async function workspace(user: Actor) {
     usage: await rows(sql`select asset_id,count(*) as total from media_usage group by asset_id`),
     leads: admin
       ? await rows(
-          sql`select id,version,updated,kind,data from records where kind='inquiries' order by updated desc limit 500`,
+          sql`select id,version,updated,kind,data from records where kind='inquiries' and ${isMySQL()?sql`coalesce(json_unquote(json_extract(data,'$.details.conversation')),'')=''`:sql`coalesce(data->'details'->>'conversation','')=''`} order by updated desc limit 500`,
         )
       : [],
     activity: admin ? await rows(sql`select * from audit_logs order by created_at desc limit 100`) : [],

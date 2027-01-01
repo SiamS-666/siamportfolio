@@ -42,7 +42,7 @@ export const settings = z.strictObject({
 export const defaults: z.infer<typeof settings> = {
   mode: 'off',
   name: 'Sia',
-  greeting: 'Hi, I’m Sia, Siam’s AI assistant. What would you like to improve for your business?',
+  greeting: 'Hi, I’m Sia, Siam’s personal AI assistant.\nAsk me about his services, or tell me what you need and I’ll pass it to him. First, what’s your name?',
   accent: '#007963',
   calendly: 'https://calendly.com/siamsamin/free-seo-discovery-call',
   whatsapp: 'https://wa.me/8801701336464',
@@ -82,6 +82,17 @@ export async function prepareSia() {
   await db.execute(
     sql`insert into sia_state(k,stamp,data) values('config',0,${json(initial)}) ${isMySQL() ? sql`on duplicate key update k=k` : sql`on conflict do nothing`}`,
   )
+  // Apply the requested welcome once, retaining later owner edits.
+  await db.transaction(async t=>{
+    const current=await read('config',t,true)
+    if(await read('migration:sia-greeting-20270101',t))return
+    if(current?.config?.name==='Sia'){
+      const config={...current.config,greeting:defaults.greeting}
+      await write(t,'config',{...current,config,version:current.version+1})
+      await write(t,'public',publicConfig(config))
+    }
+    await write(t,'migration:sia-greeting-20270101',{done:true})
+  })
 }
 export async function read(k: string, t: Tx = db, lock = false) {
   return (await one(sql`select data from sia_state where k=${k} ${lock ? sql`for update` : sql``}`, t))?.data
@@ -143,7 +154,7 @@ export async function expire(days: number) {
     sql`delete from sia_state where (k like 'chat:%' or k like 'usage:%') and stamp<${Date.now() - 86400000 * days}`,
   )
 }
-export function visible({ secret, busyUntil, ...chat }: any) {
+export function visible({ secret, busyUntil, handoffKey, ...chat }: any) {
   return chat
 }
 export async function conversations(t: Tx = db) {
@@ -155,7 +166,7 @@ export async function conversations(t: Tx = db) {
 const savedChat=z.object({
  id:z.uuid(),created:z.iso.datetime(),updated:z.iso.datetime(),path:z.string().max(210),
  messages:z.array(z.object({role:z.enum(['user','assistant']),content:z.string().max(1800),at:z.iso.datetime()})).max(60),
- lead:z.object({name:z.string().max(80),email:z.union([z.email(),z.literal('')]),whatsapp:z.string().regex(/^\+[1-9]\d{7,14}$/).optional(),website:z.string().max(200),consent:z.literal(true)}).optional(),
+ lead:z.object({name:z.string().max(80),email:z.union([z.email(),z.literal('')]),whatsapp:z.string().regex(/^\+[1-9]\d{7,14}$/).optional(),website:z.string().max(200),interest:z.string().max(1000).optional(),extra:z.string().max(1000).optional(),noSite:z.boolean().optional(),social:z.string().max(200).optional(),consent:z.literal(true)}).optional(),
  summary:z.string().max(800),service:z.string().max(90),priority:z.enum(['High','Medium','Low']),
  read:z.boolean(),archived:z.boolean(),notes:z.string().max(4000),stage:z.enum(['New','Contacted','Qualified','Won','Closed']),
  followUp:z.string().max(10),provider:z.string().max(24),consentAt:z.iso.datetime(),sharedAt:z.iso.datetime().optional(),

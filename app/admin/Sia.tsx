@@ -26,7 +26,7 @@ type Thread = {
   created: string
   updated: string
   path: string
-  lead?: { name: string; email: string; whatsapp?: string; website: string }
+  lead?: { name: string; email: string; whatsapp?: string; website: string; interest?: string; social?: string; noSite?: boolean; extra?: string }
   messages: { role: 'assistant' | 'user'; content: string; at: string }[]
   summary: string
   service: string
@@ -290,6 +290,9 @@ function Inbox({ data, send, load }: any) {
                     </a>
                   )}
                   {selected.lead?.whatsapp && <a target="_blank" rel="noopener noreferrer" href={'https://wa.me/'+selected.lead.whatsapp.slice(1)}>WhatsApp · {selected.lead.whatsapp} ↗</a>}
+                  {selected.lead?.noSite && <small>No website yet</small>}
+                  {selected.lead?.website && !website && <small>{selected.lead.website}</small>}
+                  {selected.lead?.social && <small>Facebook / Instagram · {selected.lead.social}</small>}
                   {website && (
                     <a href={website} target="_blank" rel="noopener noreferrer">
                       {selected.lead?.website} ↗
@@ -300,6 +303,7 @@ function Inbox({ data, send, load }: any) {
                     priority
                   </small>
                 </div>
+                {selected.lead?.interest && <div className="siaSummary"><b>Goal / service</b><div>{selected.lead.interest}</div>{selected.lead.extra&&<><b>Additional message</b><div>{selected.lead.extra}</div></>}</div>}
                 {selected.summary && (
                   <div className="siaSummary">
                     <b>
@@ -345,7 +349,7 @@ function Inbox({ data, send, load }: any) {
                 {selected.lead && (
                   <div className="siaStatus line">
                     <Mail />
-                    Notification · {selected.mail === 'none' ? 'No alert requested' : selected.mail}
+                    Notification · {selected.mail === 'none' ? 'Email notifications off' : selected.mail}
                     {selected.mail === 'failed' && (
                       <button disabled={disabled} onClick={() => send({ action: 'retry', id })}>
                         Retry email
@@ -629,7 +633,7 @@ function Configuration({ view, data, send }: any) {
                   <Mail /> Email alerts
                 </h2>
                 <p>
-                  Send an alert when a visitor explicitly requests follow-up. Keep transcripts in Studio
+                  Send one alert when a visitor completes the details and confirms the follow-up. Keep transcripts in Studio
                   unless you need a copy by email.
                 </p>
                 <Check label="Enable follow-up notifications" {...field('notifications')} />

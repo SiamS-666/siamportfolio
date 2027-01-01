@@ -88,7 +88,7 @@
     clearTimeout(reminder)
     peek.hidden=true
   }
-  function schedule(delay=10000+Math.random()*5000){
+  function schedule(delay=10000){
     hidePeek()
     if(!stopped&&!document.hidden)reminder=setTimeout(greet,delay)
   }
@@ -99,10 +99,11 @@
     $('#hi').textContent='Hi, I’m '+name+', Siam’s AI assistant.'
     $('#hello').setAttribute('aria-label',$('#hi').textContent+' '+line)
     peek.hidden=false
+    const until=Date.now()+10000
     let i=matchMedia('(prefers-reduced-motion: reduce)').matches?line.length:0
     function type(){
       $('#line').textContent=line.slice(0,++i)
-      reminder=i<line.length?setTimeout(type,55):setTimeout(()=>schedule(),5000)
+      reminder=i<line.length?setTimeout(type,55):setTimeout(()=>schedule(),Math.max(0,until-Date.now()))
     }
     type()
   }
@@ -114,11 +115,11 @@
   $('#dismiss').onclick=dismiss
   $('#hello').onclick=()=>launch.click()
   document.addEventListener('visibilitychange',()=>schedule())
-  schedule(3000)
+  schedule(0)
   function create(){
     const css=document.createElement('link')
     css.rel='stylesheet'
-    css.href='/static/sia.css?v=3'
+    css.href='/static/sia.css?v=4'
     ready=new Promise(resolve=>{
       css.onload=resolve
       css.onerror=()=>{location.href='/contact'}
@@ -195,7 +196,7 @@
       $('#reset').disabled=busy
       const choices=prompts()&&!askingName()
       $('#prompts').hidden=fallback||busy||!choices||!lead.hidden||session.submitted
-      question.placeholder=({social:'Facebook Page link or Instagram @handle…',site:'Website or business name…',name:'Type your name…',contact:'Email or WhatsApp with +country code…',more:'Add a detail or choose below…',extra:'What else should Siam know?'})[session.step] || (askingName()?'Type your name...':choices?'Or type your own reply...':'Type a message...')
+      question.placeholder=({goal:'Tell me what you need…',social:'Facebook Page link or Instagram @handle…',site:'Website or business name…',name:'Type your name…',contact:'Email or WhatsApp with +country code…',more:'Add a detail or choose below…',extra:'What else should Siam know?'})[session.step] || (askingName()?'Type your name...':choices?'Or type your own reply...':'Type a message...')
       question.setAttribute('aria-label',askingName()?'Your name':'Message')
       $('#status').classList.toggle('typing',busy)
       $('#actions').hidden=fallback||session.submitted||!lead.hidden||askingName()||!!session.step&&session.step!=='chat'
@@ -209,8 +210,9 @@
       if(!Array.isArray(session.history))session={history:[]}
       $('#log').replaceChildren()
       fallback=!ai
-      const intro=(config.greeting||'').replace(/What would you like to improve for your business\?$/i,'').trim()||'Hi, I’m '+name+', Siam’s AI assistant.'
-      display({text:ai?(/your name/i.test(intro)?intro:intro+' What’s your name?'):'Book a meeting, chat on WhatsApp or send a message through the contact form below.'})
+      const intro=(config.greeting||'Hi, I’m '+name+', Siam’s personal AI assistant.\nAsk me about his services, or tell me what you need and I’ll pass it to him. First, what’s your name?').replace(/What would you like to improve for your business\?$/i,'').trim()||'Hi, I’m '+name+', Siam’s AI assistant.'
+      session.welcome=ai?(/your name/i.test(intro)?intro:intro+' What’s your name?'):'Book a meeting, chat on WhatsApp or send a message through the contact form below.'
+      display({text:session.welcome})
       if(ai)session.history.forEach(display)
       status('')
       controls()
@@ -235,8 +237,8 @@
         status('')
         add({text:data.answer||'Thanks! Your request was sent to Siam.',links:data.links})
       }catch{
-        fallback=true
-        status(payload.lead?'I couldn’t confirm your request. Please contact Siam directly below.':'Chat is temporarily unavailable. You can still book a meeting, message Siam on WhatsApp or use the contact form below.')
+        fallback=!payload.lead
+        status(payload.lead?'I couldn’t confirm your request. You can choose Send to Siam again, or use the direct contact options.':'Chat is temporarily unavailable. You can still book a meeting, message Siam on WhatsApp or use the contact form below.')
       }finally{
         clearTimeout(timer)
         busy=false
@@ -258,7 +260,7 @@
     }
     function prompts(){
       const stage=session.step
-      const options=stage==='social'?['No account yet','Skip for now']:stage==='site'?['No website yet']:stage==='more'?['Yes','No, send to Siam']:stage==='extra'?['Send to Siam']:stage==='contact'?['Skip for now']:stage||session.started||session.token?[]:[...Object.keys(services),'Something else']
+      const options=stage==='social'?['No account yet','Skip for now']:stage==='site'?['No website yet']:stage==='more'?['Yes','No, send to Siam']:stage==='extra'?['Send to Siam']:stage==='contact'?['Skip for now']:stage==='goal'||!stage&&!session.started&&!session.token?[...Object.keys(services),'Something else']:[]
       $('#prompts').replaceChildren()
       for(const label of options){
         const b=document.createElement('button')
@@ -284,7 +286,7 @@
         setTimeout(()=>{busy=false;status('');add({text});controls();bottom()},350)
         return true
       }
-      if(!stage&&!session.started&&!session.token){
+      if(stage==='goal'||!stage&&!session.started&&!session.token){
         if(!services[message]&&(/\?|^(how|why|can|do|what|when|where|is|are)\b/i.test(message)))return false
         session.interest=message
         if(/^(meta|facebook|instagram|fb)( ads?)?$/i.test(message)){
@@ -295,9 +297,9 @@
       if(stage==='social'){
         if(message.length>200)return reply('social','A public Page link or @handle is enough. Please keep it under 200 characters.')
         const none=/^(no( account| page)?( yet)?|none|not yet)[.! ]*$/i.test(message)
-        if(!/^skip( for now)?$/i.test(message))session.extra='Facebook / Instagram: '+(none?'No account yet':message)
+        session.social=/^skip( for now)?$/i.test(message)?'Not shared':none?'No account yet':message
         const context=none?'No problem. Siam can help you set up a business page. ':'Thanks! '
-        return reply(session.visitor?'contact':'name',context+(session.visitor?'What email or WhatsApp number can Siam reach you on? Please include your country code.':'What name should Siam use for your follow-up?'))
+        return reply('site',context+'Do you also have a website? Share its address or choose “No website yet”.')
       }
       if(stage==='site'){
         session.noSite=/^(no|none|no (web)?site( yet)?|not yet|not website yet|n\/a|i (don.t|do not) have (a )?(web)?site( yet)?)[.! ]*$/i.test(message)
@@ -308,8 +310,9 @@
       }
       if(stage==='name'){
         if(message.length>80||/[\r\n]/.test(message))return reply('name','A short name is enough. What should Siam call you?')
+        session.introduced=true
         session.visitor=message
-        return reply('contact','What email or WhatsApp number can Siam reach you on? Please include the country code.')
+        return session.interest?reply('contact','What email or WhatsApp number can Siam reach you on? Please include the country code.'):reply('goal','Nice to meet you, '+message+'! What would you like Siam to help you achieve?')
       }
       if(stage==='contact'){
         if(/^skip( for now)?$/i.test(message))return reply('chat','Of course. What else would you like to know?')
@@ -322,8 +325,16 @@
       if(stage==='more'||stage==='extra'){
         if(/^(no|nope|no thanks|no, send to siam|send( to siam)?|nothing else|that.s all|done)[.! ]*$/i.test(message)){
           add({sent:true,text:message})
-          const answers=session.history.filter(m=>m.sent).slice(-12).map(m=>m.text.slice(0,1000))
-          send({lead:{answers:new Blob([JSON.stringify(answers)]).size<4200?answers:undefined,name:session.visitor,email:session.email||'',whatsapp:session.whatsapp,website:session.website,interest:session.interest,extra:session.extra,noSite:session.noSite,consent:true}})
+          if(!session.visitor||!session.interest||!session.website&&!session.noSite||!session.email&&!session.whatsapp){
+            session.step=!session.visitor?'name':!session.interest?'goal':!session.website&&!session.noSite?'site':'contact'
+            add({text:{name:'What name should Siam use?',goal:'What would you like to achieve?',site:'What is your website address? Choose No website yet if needed.',contact:'What email or WhatsApp number can Siam reach you on?'}[session.step]})
+            controls();bottom();return true
+          }
+          const transcript=[{role:'assistant',content:session.welcome||config.greeting},...session.history.map(m=>({role:m.sent?'user':'assistant',content:m.text.slice(0,1800)}))].slice(-50)
+          while(new Blob([JSON.stringify(transcript)]).size>45000&&transcript.length>1)transcript.splice(transcript.length>2?1:0,1)
+          session.submissionKey ||= Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')
+          persist()
+          send({submissionKey:session.submissionKey,lead:{transcript,name:session.visitor,email:session.email||'',whatsapp:session.whatsapp,website:session.website||'',interest:session.interest,extra:session.extra,noSite:!!session.noSite,social:session.social,consent:true}})
           return true
         }
         if(/^(yes|yeah|sure)[.! ]*$/i.test(message))return reply('extra','I’m listening. Tell me about your priorities, deadline or anything else that matters.')
@@ -356,6 +367,7 @@
         if(greeting||skip||isName){
           if(!greeting){
             session.introduced=true
+            session.step='goal'
             session.visitor=skip?'':candidate
           }
           add({sent:true,text:message})
@@ -366,7 +378,7 @@
           setTimeout(()=>{
             busy=false
             status('')
-            add({text:greeting?'Hi there! What should I call you? You can also type “skip”.':(skip?'No problem!':'Nice to meet you, '+candidate+'!')+' What can I help you with? Choose a service or tell me in your own words.'})
+            add({text:greeting?'Hi there! What should I call you? You can also type “skip”.':(skip?'No problem!':'Nice to meet you, '+candidate+'!')+' What would you like to achieve for your business? Choose a service or tell me in your own words.'})
             controls()
             bottom()
           },450)
@@ -377,20 +389,9 @@
       if(!guide(message))send({message})
     }
     $('#handover').onclick=()=>{
-      if(session.visitor&&!lead.elements.namedItem('name').value)lead.elements.namedItem('name').value=session.visitor
-      lead.hidden=false
-      controls()
-      lead.elements.namedItem('name').focus()
-      bottom()
-    }
-    lead.onsubmit=e=>{
-      e.preventDefault()
-      const data=Object.fromEntries(new FormData(lead))
-      if(!data.name.trim()){lead.elements.namedItem('name').focus();return}
-      send({lead:{...data,consent:true}})
-    }
-    $('#back').onclick=()=>{
-      lead.hidden=true;controls();$('#handover').focus();bottom()
+      session.step=!session.visitor?'name':!session.interest?'goal':!session.website&&!session.noSite?'site':'contact'
+      add({text:{name:'Of course! What name should Siam use for your follow-up?',goal:'Of course! What would you like Siam to help you achieve?',site:'What is your website address? Choose No website yet if needed.',contact:'What email or WhatsApp number can Siam reach you on?'}[session.step]})
+      controls();question.focus();bottom()
     }
     $('#reset').onclick=()=>{$('#confirm').hidden=false;$('#cancel').focus()}
     $('#cancel').onclick=()=>{$('#confirm').hidden=true;$('#reset').focus()}

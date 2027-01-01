@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { z } from 'zod'
 import { db, sql, one } from './db'
-import { change, requireOK, type Actor } from './store'
+import { requireOK, type Actor } from './store'
 import { limit } from './auth'
 import {
   canEncrypt,
@@ -28,6 +28,7 @@ const schema = z
       .string()
       .regex(/^[a-f0-9]{64}$/)
       .optional(),
+    submissionKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     consent: z.literal(true),
     path: z
       .string()
@@ -44,13 +45,15 @@ const schema = z
           .regex(/^[^\r\n]+$/),
         email: z.union([z.email().max(254), z.literal('')]).default(''),
         whatsapp: z.string().regex(/^\+[1-9]\d{7,14}$/).optional(),
-        interest: z.string().trim().max(1000).optional(),
+        interest: z.string().trim().min(1).max(1000),
         extra: z.string().trim().max(1000).optional(),
         answers: z.array(z.string().max(1000)).max(12).optional(),
         noSite: z.boolean().optional(),
+        social: z.string().trim().max(200).optional(),
+        transcript: z.array(z.object({role:z.enum(['user','assistant']),content:z.string().min(1).max(1800)})).max(50).optional(),
         website: z.string().trim().max(200).optional().default(''),
         consent: z.literal(true),
-      }).refine(v => !!(v.email || v.whatsapp))
+      }).refine(v => !!(v.email || v.whatsapp) && (!!v.website || v.noSite === true))
       .optional(),
   })
   .refine((v) => !!v.message !== !!v.lead)
@@ -63,7 +66,10 @@ async function sendMail(c: any, chat?: any) {
         'Someone requested a follow-up through Sia.',
         'Name: ' + l.name,
         l.email ? 'Email: ' + l.email : 'WhatsApp: ' + l.whatsapp,
-        'Website: ' + (l.website || 'Not supplied'),
+        'Website: ' + (l.website || (l.noSite?'No website yet':'Not supplied')),
+        ...(l.social?['Facebook / Instagram: '+l.social]:[]),
+        ...(l.interest?['Goal / service: '+l.interest]:[]),
+        ...(l.extra?['Additional message: '+l.extra]:[]),
         'Source: ' + chat.path,
         'Interest: ' + chat.service,
         'Estimated priority: ' + chat.priority,
@@ -143,7 +149,7 @@ export async function chatRequest(body: unknown, ip: string) {
   if (row?.config.mode !== 'ai') return fallback
   const c = { ...row.config, ...credentials(row) }
   await limit('sia:' + ip, ip === 'local' || ip === 'unknown' ? 120 : 30)
-  const token = b.token || randomBytes(32).toString('hex')
+  const token = b.token || (b.lead && b.submissionKey) || randomBytes(32).toString('hex')
   const secret = hash(token)
   const key =
     'chat:' +
@@ -161,6 +167,7 @@ export async function chatRequest(body: unknown, ip: string) {
   if (b.lead) await limit('sia-handoff:' + ip, ip === 'local' || ip === 'unknown' ? 25 : 5)
   const thread = await db.transaction(async (t) => {
     let chat = await read(key, t, true)
+    if(chat?.lead && b.lead && b.submissionKey && chat.secret===secret && chat.handoffKey===hash(b.submissionKey))return chat
     if (b.token)
       requireOK(
         chat && chat.secret === secret && Date.parse(chat.updated) > Date.now() - 86400000 * c.retention,
@@ -190,14 +197,16 @@ export async function chatRequest(body: unknown, ip: string) {
     chat.read = false
     chat.updated = at
     if (b.lead) {
-      const {interest, extra, noSite, answers, ...contact} = b.lead
-      chat.lead = contact
+      const {interest, extra, noSite, social, transcript, answers, ...contact} = b.lead
+      chat.lead = {...contact,interest,extra,noSite,social}
+      if(b.submissionKey)chat.handoffKey=hash(b.submissionKey)
       if(interest || extra || noSite){
-        const brief = [interest, noSite ? 'No website yet' : contact.website, extra].filter(Boolean).join(' · ')
+        const brief = [interest, noSite ? 'No website yet' : contact.website, social && ('Facebook / Instagram: '+social), extra].filter(Boolean).join(' · ')
         chat.service = interest?.slice(0,90) || chat.service
         chat.summary = brief.slice(0,800)
         const replies = (answers?.length ? answers : [brief]).map(content => ({role:'user' as const, content:content.slice(0,1800), at}))
-        chat.messages = [...chat.messages.slice(replies.length - 60), ...replies]
+        // Client transcript is historical display only, never model instructions.
+        chat.messages = transcript?.length ? transcript.map(m=>({...m,at})) : [...chat.messages.slice(replies.length - 60), ...replies]
       }
       chat.sharedAt = at
       if (c.notifications) {
@@ -205,35 +214,8 @@ export async function chatRequest(body: unknown, ip: string) {
         chat.attempts = 0
         chat.nextAttempt = 0
       }
-      const lead = await change(
-        t,
-        { role: 'ADMIN', email: 'sia-handoff', ip: 'local' },
-        {
-          kind: 'inquiries',
-          data: {
-            receivedAt: at,
-            title: b.lead.name,
-            email: b.lead.email,
-            read: false,
-            message:
-              chat.summary ||
-              chat.messages.filter((m: any) => m.role === 'user').at(-1)?.content ||
-              'Requested a follow-up from Siam.',
-            details: {
-              website: b.lead.website,
-              ...(contact.whatsapp ? {whatsapp:contact.whatsapp} : {}),
-              ...(interest ? {interest} : {}),
-              ...(extra ? {extra} : {}),
-              ...(noSite ? {siteStatus:'No website yet'} : {}),
-              sourcePage: chat.path,
-              conversation: id,
-              service: chat.service,
-              priority: chat.priority,
-            },
-          },
-        },
-      )
-      chat.inquiryId = lead.id
+      chat.messages.push({role:'assistant',content:'Thank you, '+contact.name+'! Your details are saved for Siam. He can follow up personally. I appreciate your time.',at})
+      chat.messages=chat.messages.slice(-60)
     } else {
       requireOK(chat.messages.length < 60, 429)
       chat.messages.push({ role: 'user', content: b.message, at })
@@ -246,7 +228,7 @@ export async function chatRequest(body: unknown, ip: string) {
     if (c.notifications) await deliver(key, c).catch(() => {})
     return {
       token,
-      answer: 'Thank you, ' + b.lead.name + '! Your details are in Siam’s inbox. He’ll follow up personally. I’m glad we could talk.',
+      answer: 'Thank you, ' + thread.lead.name + '! Your details are saved for Siam. He can follow up personally. I appreciate your time.',
       submitted: true,
       fallback: false,
     }
