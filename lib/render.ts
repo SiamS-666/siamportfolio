@@ -221,6 +221,18 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
  const trail=breadcrumb($,base,d)
  $('title,link[rel=canonical],meta[name=description],meta[name=robots],meta[property^="og:"],meta[name^="twitter:"],meta[property^="twitter:"],script[type="application/ld+json"]').remove()
  const automatic=structured(settings,rec,trail,blog?.schema)
+ // Use the selected article image, never the site's default portrait.
+ const cover=d.heroImage||d.cover||seo.image
+ if(cover&&cover!==portrait){
+  try{
+   const href=new URL(image(cover),base)
+   if(['http:','https:'].includes(href.protocol)&&image(cover)&&image(cover)!=='#'){
+    for(const entity of nodes(automatic)){
+     if(entity['@type']==='Article'&&!entity.image)entity.image=normalizedUrl(href.href,base)
+    }
+   }
+  }catch{}
+ }
  const scoped=(canvas||preview?[]:settings.snippets||[]).filter((s:any)=>s.enabled&&(!s.path||s.path==='/'+slug))
  const replacement=scoped.find((s:any)=>s.type==='JSON-LD'&&s.replace&&s.path)
  const graph=settings.discovery?.schemaOff?.includes(rec.id)||replacement?[]:automatic

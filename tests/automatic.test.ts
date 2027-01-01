@@ -210,7 +210,11 @@ test('shared menu, breadcrumbs, canonical and maintenance mode are consistent',a
   if(slug==='about')assert.equal(entity('ProfilePage').mainEntity['@id'],entity('Person')['@id'])
   if(slug==='contact')assert.ok(entity('ContactPage'))
   if(slug==='blog/ai-overviews'){assert.equal(entity('BlogPosting').author['@id'],entity('Person')['@id']);assert.equal(entity('Person').url,'https://siamsamin.com/about')}
-  if(slug==='case-study/dental-clinic-seo')assert.equal(entity('Article').author['@id'],entity('Person')['@id'])
+  if(slug==='case-study/dental-clinic-seo'){
+   assert.equal(entity('Article').author['@id'],entity('Person')['@id'])
+   assert.equal(entity('Article').image,'https://siamsamin.com/static/case-study/assets/work.png')
+   assert.equal((await serve(req,'static/case-study/assets/work.png')).status,200)
+  }
   if(slug==='answer-engine-optimization-aeo')assert.equal(entity('Service').provider['@id'],entity('Person')['@id'])
   const items=graph.flatMap((n:any)=>n['@graph']||[n]).filter((n:any)=>n['@type']==='BreadcrumbList')
   assert.equal(items.length,slug?1:0,slug)
