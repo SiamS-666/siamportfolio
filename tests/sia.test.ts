@@ -37,12 +37,18 @@ test('Sia consent, provider fallback, lead, notifications, quota and admin isola
    return Response.json({id:'test'})
   }
   assert.equal(host,'api.groq.com')
-  return Response.json({choices:[{message:{content:JSON.stringify({answer:'Test answer',summary:'Dental client',service:'Local SEO',priority:'Medium',sources:[1]})}}]})
+  const payload=JSON.parse(String(init?.body))
+  assert.deepEqual(JSON.parse(payload.messages.at(-1).content),{
+   previousTopic:'Local SEO contact [email]',noWebsiteYet:true,pausedStep:'contact',visitorMessage:'Local SEO for dental clinic'
+  })
+  return Response.json({choices:[{message:{content:JSON.stringify({answer:'Test answer',intent:'question',summary:'Dental client',service:'Local SEO',priority:'Medium',sources:[1]})}}]})
  }
  try{
-  const msg={message:'Local SEO for dental clinic',path:'/services',consent:true}
+  const msg={message:'Local SEO for dental clinic',path:'/services',consent:true,context:{step:'contact',goal:'Local SEO contact test@example.org',noSite:true}}
+  await assert.rejects(chatRequest({...msg,context:{step:'invalid'}},'local'))
   await assert.rejects(chatRequest({...msg,consent:false},'local'))
   const result:any=await chatRequest(msg,'local')
+  assert.equal(result.intent,'question')
   assert.equal(result.answer,'Test answer')
   assert.ok((await chatRequest(msg,'local')).fallback)
   const b={token:result.token,consent:true,path:'/contact',submissionKey:'a'.repeat(64),lead:{name:'Test',email:'test@example.org',website:'example.org',interest:'Local SEO',transcript:[{role:'user',content:'Local SEO for dental clinic'},{role:'assistant',content:'Test answer'}],consent:true}}

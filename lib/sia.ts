@@ -34,6 +34,11 @@ const schema = z
       .string()
       .max(210)
       .regex(/^\/(?:[a-zA-Z0-9-]+\/)*[a-zA-Z0-9-]*$/),
+    context: z.strictObject({
+      step: z.enum(['goal','social','site','name','contact','more','extra','chat']),
+      goal: z.string().max(1000),
+      noSite: z.boolean(),
+    }).optional(),
     message: z.string().trim().min(1).max(1000).optional(),
     lead: z
       .strictObject({
@@ -234,7 +239,7 @@ export async function chatRequest(body: unknown, ip: string) {
     }
   }
   const answer = (await reserve(c.dailyLimit))
-    ? await respond(c, thread.messages, b.path).catch(() => null)
+    ? await respond(c, thread.messages, b.path, b.context).catch(() => null)
     : null
   await db.transaction(async (t) => {
     const chat = await read(key, t, true)
@@ -251,7 +256,7 @@ export async function chatRequest(body: unknown, ip: string) {
     await write(t, key, chat)
   })
   return answer
-    ? { token, answer: answer.answer, links: answer.links, fallback: false }
+    ? { token, answer: answer.answer, intent: answer.intent, links: answer.links, fallback: false }
     : { token, ...fallback }
 }
 

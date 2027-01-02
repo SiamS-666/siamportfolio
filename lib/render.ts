@@ -303,7 +303,7 @@ export async function serve(req:Request,slug:string,canvas?:{id:string,data:any,
   if(parts.Head)$('head').append(parts.Head)
   if(parts.Body)$('body').prepend(parts.Body)
   if(parts.Footer)$('body').append(parts.Footer)
-  if(sia&&sia.mode!=="off")$("body").append($("<script></script>").attr({src:"/static/sia.js?v=4",defer:"","data-sia":JSON.stringify(sia)}))
+  if(sia&&sia.mode!=="off")$("body").append($("<script></script>").attr({src:"/static/sia.js?v=5",defer:"","data-sia":JSON.stringify(sia)}))
  }
  if(inspect){
   const output:any[]=[]
